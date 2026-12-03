@@ -1,0 +1,4344 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CONSTELACIÓN // Segundo Cerebro y Trayectoria Orbital</title>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS Y ESTÉTICA BRUTALISTA TRANSLÚCIDA
+       ========================================================================= */
+    :root {
+      --bg-void: #030508;
+      --ui-glass-rgb: 14, 18, 26;
+      --ui-glass-alpha: 0.68;
+      --ui-glass-blur: 16px;
+      --btn-bg: #18202c;
+      --btn-bg-hover: #222e40;
+      --btn-border: #2d3a4f;
+      --btn-border-hover: #536a8f;
+      --btn-radius: 10px;
+      --panel-radius: 14px;
+      --accent-color: #e8eef8;
+      --accent-contrast: #080c14;
+      --accent-glow: rgba(232, 238, 248, 0.25);
+      --border-hair: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.24);
+      --text-main: #f2f5fa;
+      --text-muted: rgba(242, 245, 250, 0.64);
+      --text-dim: rgba(242, 245, 250, 0.36);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.24) rgba(6, 9, 14, 0.5);
+    }
+
+    *::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+      background: transparent;
+    }
+
+    *::-webkit-scrollbar-track {
+      background: rgba(6, 9, 14, 0.5);
+      border-radius: 99px;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 99px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.48);
+    }
+
+    *::-webkit-scrollbar-button,
+    *::-webkit-scrollbar-corner {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* =========================================================================
+       2. LIENZO ASTRONÓMICO Y VIEWPORT DE CONSTELACIÓN
+       ========================================================================= */
+    #spaceCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #constellationViewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 2;
+      overflow: hidden;
+      cursor: grab;
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #constellationViewport:active {
+      cursor: grabbing;
+    }
+
+    #constellationViewport.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #constellationStage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* =========================================================================
+       3. ESTRELLAS DE 4 PUNTAS Y NAVE EN ALA DELTA
+       ========================================================================= */
+    .star-node {
+      position: absolute;
+      width: 80px;
+      height: 80px;
+      margin-left: -40px;
+      margin-top: -40px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      outline: none;
+      z-index: 4;
+      touch-action: none;
+    }
+
+    .star-node:hover .star-visual,
+    .star-node.is-selected .star-visual {
+      transform: scale(1.22);
+    }
+
+    .star-node.is-link-source .star-reticle {
+      border-color: var(--accent-color);
+      transform: rotate(45deg) scale(1.3);
+      opacity: 1;
+    }
+
+    .star-visual {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .star-corona {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.85) 0%,
+        rgba(255, 255, 255, 0.24) 40%,
+        rgba(255, 255, 255, 0) 75%
+      );
+      animation: starPulse 3.6s ease-in-out infinite;
+    }
+
+    .star-core {
+      position: relative;
+      width: 3.6px;
+      height: 3.6px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px 2px #ffffff, 0 0 18px 5px rgba(255, 255, 255, 0.65);
+      z-index: 3;
+    }
+
+    .star-spike-h,
+    .star-spike-v {
+      position: absolute;
+      z-index: 2;
+    }
+
+    .star-spike-h {
+      width: 30px;
+      height: 0.9px;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.96) 50%, transparent 100%);
+    }
+
+    .star-spike-v {
+      width: 0.9px;
+      height: 30px;
+      background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.96) 50%, transparent 100%);
+    }
+
+    .star-reticle {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      opacity: 0;
+      transition: all 0.22s ease;
+    }
+
+    .star-node.is-selected .star-reticle,
+    .star-node.status-current .star-reticle {
+      opacity: 0.85;
+      border-color: var(--accent-color);
+    }
+
+    .star-node.status-completed .star-core {
+      box-shadow: 0 0 10px 3px #ffffff, 0 0 24px 7px rgba(255, 255, 255, 0.9);
+    }
+
+    .star-node.status-pending .star-corona {
+      opacity: 0.54;
+    }
+
+    .star-node.status-pending .star-spike-h {
+      width: 19px;
+      opacity: 0.68;
+    }
+
+    .star-node.status-pending .star-spike-v {
+      height: 19px;
+      opacity: 0.68;
+    }
+
+    .star-label-box {
+      position: absolute;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .star-title-text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      background: rgba(var(--ui-glass-rgb), 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 3px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-hair);
+    }
+
+    .star-node.is-selected .star-title-text,
+    .star-node.status-current .star-title-text {
+      border-color: var(--accent-color);
+      background: rgba(24, 32, 44, 0.92);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .star-meta-text {
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+
+    @keyframes starPulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.82; }
+      50% { transform: scale(1.14); opacity: 1; }
+    }
+
+    #deltaCraftNode {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      pointer-events: none;
+      z-index: 6;
+      will-change: transform;
+      filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7));
+    }
+
+    /* =========================================================================
+       4. HUD Y BOTONES ELEVADOS CON VÉRTICES REDONDEADOS
+       ========================================================================= */
+    .hud-top,
+    .hud-bottom {
+      position: fixed;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 14px;
+      pointer-events: none;
+    }
+
+    .hud-top { top: 0; }
+    .hud-bottom { bottom: 0; }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      pointer-events: auto;
+    }
+
+    .brutal-pill,
+    .brutal-btn,
+    .brutal-select {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      background: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      border-radius: var(--btn-radius);
+      padding: 8px 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+      outline: none;
+    }
+
+    .brutal-pill:hover,
+    .brutal-btn:hover,
+    .brutal-select:hover {
+      background: var(--btn-bg-hover);
+      border-color: var(--btn-border-hover);
+      transform: translateY(-1px);
+    }
+
+    .brutal-pill:active,
+    .brutal-btn:active {
+      transform: translateY(0) scale(0.97);
+    }
+
+    .brutal-pill.primary,
+    .brutal-btn.primary,
+    .brutal-pill.is-toggled {
+      background: var(--accent-color);
+      color: var(--accent-contrast);
+      border-color: var(--accent-color);
+      font-weight: 700;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .hud-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(var(--ui-glass-rgb), var(--ui-glass-alpha));
+      backdrop-filter: blur(var(--ui-glass-blur));
+      -webkit-backdrop-filter: blur(var(--ui-glass-blur));
+      border: 1px solid var(--border-hair);
+      border-radius: var(--btn-radius);
+      padding: 8px 11px;
+    }
+
+    .vault-sync-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: rgba(255, 255, 255, 0.35);
+      vertical-align: middle;
+    }
+
+    .vault-sync-dot.is-linked {
+      background: #72e89d;
+      box-shadow: 0 0 8px rgba(114, 232, 157, 0.8);
+    }
+
+    .brutal-icon-btn {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--text-main);
+      background: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      border-radius: var(--btn-radius);
+      cursor: pointer;
+      transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .brutal-icon-btn:hover {
+      background: var(--btn-bg-hover);
+      border-color: var(--btn-border-hover);
+      transform: translateY(-1px);
+    }
+
+    /* =========================================================================
+       5. VISTA INTERIOR: SISTEMA SOLAR KEPLERIANO Y ESTRELLA BINARIA (70%)
+       ========================================================================= */
+    #solarLayer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 10;
+      display: none;
+      opacity: 0;
+      transform: scale(0.95);
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    #solarLayer.is-visible { display: block; }
+    #solarLayer.is-entered {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    #solarStage {
+      position: absolute;
+      left: 50%;
+      top: 47%;
+      width: 0;
+      height: 0;
+      transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #solarStage.is-focused {
+      transform: translateY(-74px) scale(0.92);
+    }
+
+    #solarOrbitsSvg {
+      position: absolute;
+      left: -360px;
+      top: -360px;
+      width: 720px;
+      height: 720px;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .solar-central-star,
+    .solar-companion-star {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      outline: none;
+      will-change: transform;
+    }
+
+    .solar-central-star {
+      width: 88px;
+      height: 88px;
+      margin-left: -44px;
+      margin-top: -44px;
+      z-index: 12;
+    }
+
+    .solar-central-star .star-corona {
+      width: 58px;
+      height: 58px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.28) 42%, transparent 76%);
+    }
+
+    .solar-central-star .star-core {
+      width: 5px;
+      height: 5px;
+      box-shadow: 0 0 10px 3px #ffffff, 0 0 24px 8px rgba(255, 255, 255, 0.75);
+    }
+
+    .solar-central-star .star-spike-h { width: 48px; height: 0.95px; }
+    .solar-central-star .star-spike-v { height: 48px; width: 0.95px; }
+    .solar-central-star .star-reticle { width: 34px; height: 34px; opacity: 0.6; border-color: rgba(255, 255, 255, 0.55); }
+
+    .solar-companion-star {
+      width: 64px;
+      height: 64px;
+      margin-left: -32px;
+      margin-top: -32px;
+      display: none;
+      z-index: 11;
+    }
+
+    .solar-companion-star.is-active { display: flex; }
+    .solar-companion-star .star-corona { width: 42px; height: 42px; }
+    .solar-companion-star .star-core { width: 4px; height: 4px; }
+    .solar-companion-star .star-spike-h { width: 34px; height: 0.85px; }
+    .solar-companion-star .star-spike-v { height: 34px; width: 0.85px; }
+    .solar-companion-star .star-reticle { width: 24px; height: 24px; opacity: 0.45; }
+
+    .solar-central-star:hover .star-visual,
+    .solar-companion-star:hover .star-visual {
+      transform: scale(1.18);
+    }
+
+    .solar-central-label {
+      position: absolute;
+      top: 64px;
+      left: 0;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      background: rgba(var(--ui-glass-rgb), var(--ui-glass-alpha));
+      backdrop-filter: blur(var(--ui-glass-blur));
+      -webkit-backdrop-filter: blur(var(--ui-glass-blur));
+      padding: 3px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hair);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .planet-node {
+      position: absolute;
+      width: 56px;
+      height: 56px;
+      margin-left: -28px;
+      margin-top: -28px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 14;
+      outline: none;
+      will-change: transform;
+    }
+
+    .planet-node:hover .planet-svg-wrap,
+    .planet-node.is-active .planet-svg-wrap {
+      transform: scale(1.22);
+    }
+
+    .planet-svg-wrap {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .planet-label {
+      position: absolute;
+      top: 44px;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      background: rgba(var(--ui-glass-rgb), 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 2px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-hair);
+    }
+
+    .planet-node.is-active .planet-label {
+      border-color: var(--accent-color);
+      background: var(--accent-color);
+      color: var(--accent-contrast);
+      font-weight: 700;
+    }
+
+    #solarBottomDock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: linear-gradient(180deg, transparent 0%, rgba(3, 5, 8, 0.82) 70%);
+      pointer-events: none;
+    }
+
+    #solarPlanetChips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      pointer-events: auto;
+    }
+
+    /* =========================================================================
+       6. MODALES TRANSLÚCIDOS CON ANIMACIONES SUAVES
+       ========================================================================= */
+    .brutal-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 4, 8, 0.56);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      opacity: 0;
+      transition: opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .brutal-modal-backdrop.is-open { display: flex; }
+    .brutal-modal-backdrop.is-entered {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .brutal-window {
+      width: 100%;
+      max-width: 680px;
+      max-height: 86vh;
+      background: rgba(var(--ui-glass-rgb), var(--ui-glass-alpha));
+      backdrop-filter: blur(var(--ui-glass-blur)) saturate(120%);
+      -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(120%);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--panel-radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      opacity: 0;
+      transform: translateY(18px) scale(0.95);
+      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .brutal-modal-backdrop.is-entered .brutal-window {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .brutal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .brutal-kicker {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .brutal-title-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border-hair);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 4px 0;
+      margin-top: 2px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .brutal-title-input:focus { border-bottom-color: var(--accent-color); }
+
+    .brutal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      flex: 1;
+      touch-action: pan-y;
+    }
+
+    .brutal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 11px 16px;
+      border-top: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .brutal-input,
+    .brutal-textarea {
+      width: 100%;
+      background: rgba(6, 9, 15, 0.6);
+      border: 1px solid var(--border-hair);
+      border-radius: 9px;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      padding: 8px 10px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: auto;
+    }
+
+    .brutal-input:focus,
+    .brutal-textarea:focus {
+      border-color: var(--accent-color);
+      background: rgba(8, 12, 20, 0.8);
+    }
+
+    .brutal-textarea {
+      min-height: 86px;
+      resize: vertical;
+    }
+
+    /* Pestañas Estudio Personalización */
+    .studio-tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.02);
+      overflow-x: auto;
+    }
+
+    .studio-tab-btn {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      border-radius: var(--btn-radius);
+      padding: 7px 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .studio-tab-btn.is-active {
+      background: var(--accent-color);
+      color: var(--accent-contrast);
+      border-color: var(--accent-color);
+      font-weight: 700;
+    }
+
+    .studio-tab-pane { display: none; flex-direction: column; gap: 11px; }
+    .studio-tab-pane.is-active { display: flex; }
+
+    /* Widgets Arrastrables */
+    .widget-palette-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 9px 16px;
+      border-bottom: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .widget-chip-add {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      background: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      border-radius: var(--btn-radius);
+      padding: 5px 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .widget-chip-add:hover {
+      background: var(--btn-bg-hover);
+      border-color: var(--btn-border-hover);
+    }
+
+    .widget-card {
+      border: 1px solid var(--border-hair);
+      border-radius: 11px;
+      background: rgba(16, 21, 31, 0.56);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .widget-card.is-dragging {
+      opacity: 0.48;
+      border-color: var(--accent-color);
+    }
+
+    .widget-card.is-drop-target {
+      border-top: 2px solid var(--accent-color);
+    }
+
+    .widget-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .widget-drag-handle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      cursor: grab;
+      padding: 2px 4px;
+      touch-action: none;
+    }
+
+    .widget-drag-handle:active { cursor: grabbing; color: #ffffff; }
+
+    .widget-del-btn {
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .widget-del-btn:hover {
+      color: var(--accent-contrast);
+      background: var(--accent-color);
+    }
+
+    .widget-card-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .widget-trash-zone {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 9px;
+      margin: 0 16px 10px 16px;
+      border: 1px dashed rgba(255, 255, 255, 0.4);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .widget-trash-zone.is-visible { display: flex; }
+    .widget-trash-zone.is-hot {
+      background: var(--accent-color);
+      color: var(--accent-contrast);
+      border-style: solid;
+      font-weight: 700;
+    }
+
+    .md-preview-box {
+      border: 1px solid var(--border-hair);
+      border-radius: 9px;
+      background: rgba(5, 8, 13, 0.56);
+      padding: 9px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .md-wikilink {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .md-wikilink:hover {
+      background: var(--accent-color);
+      color: var(--accent-contrast);
+    }
+
+    .md-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-hair);
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .checklist-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .checklist-row input[type="checkbox"] {
+      accent-color: var(--accent-color);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .checklist-row.is-done span {
+      text-decoration: line-through;
+      color: var(--text-dim);
+    }
+
+    .setting-card-box {
+      border: 1px solid var(--border-hair);
+      border-radius: 11px;
+      padding: 11px 12px;
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .snapshot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-hair);
+      border-radius: 8px;
+      background: rgba(6, 9, 15, 0.55);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    .range-control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .range-control-group input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-color);
+      cursor: pointer;
+    }
+
+    #toastBanner {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 80;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-contrast);
+      background: var(--accent-color);
+      border: 1px solid #ffffff;
+      border-radius: 99px;
+      padding: 7px 15px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      display: none;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #toastBanner.is-visible {
+      display: block;
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Lienzo Profundo: Cielo Estelar, Galaxia Difusa Astrofotográfica y Nebulosas -->
+  <canvas id="spaceCanvas"></canvas>
+
+  <!-- Banner de Notificación -->
+  <div id="toastBanner"></div>
+
+  <!-- Vista Principal: Mapa de Constelación Ascendente (▲) -->
+  <main id="constellationViewport" aria-label="Mapa de Constelación">
+    <div id="constellationStage">
+      <div id="starsContainer"></div>
+      <div id="deltaCraftNode" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <polygon points="22,12 3,4 7.5,12 3,20" fill="#ffffff" stroke="#ffffff" stroke-width="1" />
+          <circle cx="8.5" cy="12" r="1.4" fill="#030508" />
+        </svg>
+      </div>
+    </div>
+  </main>
+
+  <!-- HUD Superior -->
+  <header class="hud-top">
+    <div class="hud-group">
+      <select id="constellationSelect" class="brutal-select" aria-label="Seleccionar constelación"></select>
+      <button type="button" id="btnNewConstellation" class="brutal-pill">+ MAPA</button>
+      <span id="parallelHudBadge" class="hud-badge">⑂ 2 RAMAS EN PARALELO</span>
+      <button type="button" id="btnBackConstellation" class="brutal-pill" style="display:none;">← CONSTELACIÓN</button>
+    </div>
+    <div class="hud-group">
+      <button type="button" id="btnLocalVaultHud" class="brutal-pill" title="Sincronización Local-First e Instantáneas">
+        <span id="vaultHudDot" class="vault-sync-dot"></span><span id="vaultHudLabel">VAULT LOCAL</span>
+      </button>
+      <button type="button" id="btnPersonalizeStudio" class="brutal-pill">✦ PERSONALIZAR</button>
+      <button type="button" id="btnFocusTimer" class="brutal-pill">⏱ 25:00</button>
+      <button type="button" id="btnCmdPalette" class="brutal-pill">⌘ BUSCAR</button>
+      <button type="button" id="btnSettings" class="brutal-pill">⚙ DATOS</button>
+    </div>
+  </header>
+
+  <!-- HUD Inferior Vista Constelación -->
+  <footer id="constellationHudBottom" class="hud-bottom">
+    <div class="hud-group">
+      <button type="button" id="btnEnterStar" class="brutal-pill primary">ENTRAR AL SISTEMA SOLAR [ENTER]</button>
+      <button type="button" id="btnBranchStar" class="brutal-pill" title="Bifurcar en paralelo (B)">+ RAMA</button>
+      <button type="button" id="btnLinkMode" class="brutal-pill" title="Conectar o converger ramas (L)">⑂ ENLAZAR</button>
+      <button type="button" id="btnAdvanceStar" class="brutal-pill">▲ ASCENDER NAVE</button>
+    </div>
+    <div class="hud-group">
+      <button type="button" id="btnAddStar" class="brutal-icon-btn" title="Añadir estrella secuencial (N)">+</button>
+      <button type="button" id="btnCenterCam" class="brutal-icon-btn" title="Centrar vista (F)">⌖</button>
+      <button type="button" id="btnHelpShortcuts" class="brutal-icon-btn" title="Atajos (?)">?</button>
+    </div>
+  </footer>
+
+  <!-- Vista Interior: Sistema Solar Elíptico Kepleriano -->
+  <section id="solarLayer" aria-label="Sistema Solar Interior">
+    <div id="solarStage">
+      <svg id="solarOrbitsSvg" viewBox="-360 -360 720 720" aria-hidden="true"></svg>
+
+      <!-- Estrella Primaria de 4 puntas afiladas -->
+      <button type="button" id="solarCentralStarBtn" class="solar-central-star" title="Editar estrella central">
+        <span class="star-visual">
+          <span class="star-corona"></span>
+          <span class="star-spike-h"></span>
+          <span class="star-spike-v"></span>
+          <span class="star-reticle"></span>
+          <span class="star-core"></span>
+        </span>
+      </button>
+
+      <!-- Estrella Compañera Binaria (70% de probabilidad por defecto) -->
+      <button type="button" id="solarCompanionStarBtn" class="solar-companion-star" title="Estrella compañera del sistema binario">
+        <span class="star-visual">
+          <span class="star-corona"></span>
+          <span class="star-spike-h"></span>
+          <span class="star-spike-v"></span>
+          <span class="star-reticle"></span>
+          <span class="star-core"></span>
+        </span>
+      </button>
+
+      <span id="solarCentralLabel" class="solar-central-label">ESTRELLA</span>
+      <div id="planetsOrbitContainer"></div>
+    </div>
+
+    <div id="solarBottomDock">
+      <div id="solarPlanetChips"></div>
+      <div style="display:flex; gap:7px; pointer-events:auto;">
+        <button type="button" id="btnToggleOrbits" class="brutal-pill">⏸ ÓRBITAS</button>
+        <button type="button" id="btnAddPlanet" class="brutal-pill primary">+ PLANETA</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Planeta con Widgets Arrastrables y Segundo Cerebro -->
+  <div id="planetModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window">
+      <div class="brutal-header">
+        <div style="flex:1; min-width:0;">
+          <div id="planetModalKicker" class="brutal-kicker">ÓRBITA 1 · TELÚRICO</div>
+          <input type="text" id="planetTitleInput" class="brutal-title-input" placeholder="NOMBRE DEL PLANETA..." />
+        </div>
+        <button type="button" id="btnClosePlanetModal" class="brutal-icon-btn">×</button>
+      </div>
+
+      <div id="widgetPaletteBar" class="widget-palette-bar">
+        <span class="brutal-kicker" style="margin-right:4px;">+ WIDGET:</span>
+        <button type="button" class="widget-chip-add" data-wtype="nota_md">+ NOTA MD</button>
+        <button type="button" class="widget-chip-add" data-wtype="checklist">+ TAREAS</button>
+        <button type="button" class="widget-chip-add" data-wtype="metrica">+ MÉTRICA</button>
+        <button type="button" class="widget-chip-add" data-wtype="si_entonces">+ SI→ENTONCES</button>
+        <button type="button" class="widget-chip-add" data-wtype="woop">+ WOOP</button>
+        <button type="button" class="widget-chip-add" data-wtype="bitacora">+ BITÁCORA</button>
+      </div>
+
+      <div id="planetWidgetsList" class="brutal-body"></div>
+
+      <div id="widgetTrashZone" class="widget-trash-zone">[ × SOLTAR AQUÍ PARA ELIMINAR WIDGET ]</div>
+
+      <div class="brutal-footer">
+        <div style="display:flex; gap:7px; flex-wrap:wrap;">
+          <select id="planetArchetypeSelect" class="brutal-select">
+            <option value="telluric">Telúrico</option>
+            <option value="ringed">Gigante Anillado</option>
+            <option value="atmospheric">Atmosférico</option>
+            <option value="binary">Binario con Lunas</option>
+            <option value="crystalline">Núcleo Cristalino</option>
+          </select>
+          <select id="planetOrbitSelect" class="brutal-select">
+            <option value="1">Órbita Elíptica 1</option>
+            <option value="2">Órbita Elíptica 2</option>
+            <option value="3">Órbita Elíptica 3</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:7px;">
+          <button type="button" id="btnDeletePlanet" class="brutal-btn">ELIMINAR</button>
+          <button type="button" id="btnDonePlanet" class="brutal-btn primary">LISTO</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edición de Estrella -->
+  <div id="starModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 500px;">
+      <div class="brutal-header">
+        <div>
+          <div class="brutal-kicker">NÚCLEO DE OBJETIVO</div>
+          <div style="font-family:var(--font-mono); font-size:13px; font-weight:700;">PROPIEDADES DE LA ESTRELLA</div>
+        </div>
+        <button type="button" id="btnCloseStarModal" class="brutal-icon-btn">×</button>
+      </div>
+      <div class="brutal-body">
+        <div>
+          <div class="brutal-kicker" style="margin-bottom:4px;">TÍTULO DEL OBJETIVO</div>
+          <input type="text" id="starTitleInput" class="brutal-input" />
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <div>
+            <div class="brutal-kicker" style="margin-bottom:4px;">ESTADO</div>
+            <select id="starStatusSelect" class="brutal-select" style="width:100%;">
+              <option value="pending">Pendiente</option>
+              <option value="current">En curso (Nave aquí)</option>
+              <option value="completed">Completada</option>
+            </select>
+          </div>
+          <div>
+            <div class="brutal-kicker" style="margin-bottom:4px;">PROGRESO (%)</div>
+            <input type="number" id="starProgressInput" class="brutal-input" min="0" max="100" />
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <div>
+            <div class="brutal-kicker" style="margin-bottom:4px;">FECHA LÍMITE (YAML)</div>
+            <input type="date" id="starDeadlineInput" class="brutal-input" />
+          </div>
+          <div>
+            <div class="brutal-kicker" style="margin-bottom:4px;">ETIQUETAS YAML (COMAS)</div>
+            <input type="text" id="starTagsInput" class="brutal-input" placeholder="estrategia, foco" />
+          </div>
+        </div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap;">
+          <button type="button" id="btnStarBranchFromModal" class="brutal-btn">+ BIFURCAR RAMA PARALELA</button>
+        </div>
+      </div>
+      <div class="brutal-footer">
+        <button type="button" id="btnDeleteStar" class="brutal-btn">ELIMINAR ESTRELLA</button>
+        <button type="button" id="btnSaveStarModal" class="brutal-btn primary">GUARDAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Estudio de Personalización en 3 Pestañas -->
+  <div id="studioModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 700px;">
+      <div class="brutal-header">
+        <div>
+          <div class="brutal-kicker">CONFIGURACIÓN VISUAL Y FÍSICA</div>
+          <div style="font-family:var(--font-mono); font-size:13px; font-weight:700;">ESTUDIO DE PERSONALIZACIÓN</div>
+        </div>
+        <button type="button" id="btnCloseStudioModal" class="brutal-icon-btn">×</button>
+      </div>
+
+      <div class="studio-tabs-bar">
+        <button type="button" class="studio-tab-btn is-active" data-stab="tabGalaxy">1. GALAXIA Y CIELO</button>
+        <button type="button" class="studio-tab-btn" data-stab="tabOrbits">2. ÓRBITAS Y NAVE</button>
+        <button type="button" class="studio-tab-btn" data-stab="tabInterface">3. INTERFAZ Y CRISTAL</button>
+      </div>
+
+      <div class="brutal-body">
+        <!-- PESTAÑA 1: GALAXIA Y CIELO -->
+        <div id="tabGalaxy" class="studio-tab-pane is-active">
+          <div class="setting-card-box">
+            <div class="brutal-kicker">PRESETS ASTROFOTOGRÁFICOS</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="brutal-btn galaxy-preset-btn" data-preset="milkyway">VÍA LÁCTEA REALISTA</button>
+              <button type="button" class="brutal-btn galaxy-preset-btn" data-preset="andromeda">ANDRÓMEDA M31</button>
+              <button type="button" class="brutal-btn galaxy-preset-btn" data-preset="mono">MONOCROMO BRUTALISTA</button>
+            </div>
+          </div>
+
+          <div class="setting-card-box">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
+              <div>
+                <div class="brutal-kicker" style="margin-bottom:4px;">MORFOLOGÍA GALÁCTICA</div>
+                <select id="galaxyTypeSelect" class="brutal-select" style="width:100%;">
+                  <option value="milkyway">Vía Láctea Difusa</option>
+                  <option value="andromeda">Andrómeda (Espiral M31)</option>
+                  <option value="deep">Espacio Profundo (Solo Estrellas)</option>
+                </select>
+              </div>
+              <div>
+                <div class="brutal-kicker" style="margin-bottom:4px;">MODO CROMÁTICO</div>
+                <select id="galaxyThemeSelect" class="brutal-select" style="width:100%;">
+                  <option value="photo">Astrofotografía Real (Crema-Ámbar / Azul-Acero / H-II)</option>
+                  <option value="mono">Monocromo Brutalista</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:10px;">
+              <div class="range-control-group">
+                <div class="brutal-kicker">DENSIDAD ESTELAR (<span id="starCountValLabel">4500</span>)</div>
+                <input type="range" id="galaxyStarCountRange" min="1500" max="6500" step="250" value="4500" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">INTENSIDAD COLOR GALÁCTICO (<span id="colorIntensityLabel">100%</span>)</div>
+                <input type="range" id="galaxyColorIntensityRange" min="0" max="150" value="100" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">ESCALA GALAXIA (<span id="galaxySizeLabel">115%</span>)</div>
+                <input type="range" id="galaxySizeRange" min="60" max="170" value="115" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">ÁNGULO / INCLINACIÓN (<span id="galaxyTiltLabel">-32°</span>)</div>
+                <input type="range" id="galaxyTiltRange" min="-80" max="80" value="-32" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">POLVO INTERESTELAR OSCURO (<span id="dustLaneLabel">100%</span>)</div>
+                <input type="range" id="dustLaneRange" min="0" max="180" value="100" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">VELOCIDAD CÓSMICA (<span id="galaxySpeedLabel">100%</span>)</div>
+                <input type="range" id="galaxySpeedRange" min="0" max="250" value="100" />
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+              <div class="brutal-kicker">NEBULOSAS TIPO NUBE SUTILES (<span id="nebulaCountLabel">3</span>/5) · OPACIDAD: <span id="nebulaIntensityLabel">65%</span></div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input type="range" id="nebulaIntensityRange" min="0" max="150" value="65" style="width:90px; accent-color:var(--accent-color);" />
+                <button type="button" id="btnRemoveNebula" class="brutal-btn">-</button>
+                <button type="button" id="btnAddNebula" class="brutal-btn">+ NUBE</button>
+              </div>
+            </div>
+            <div id="nebulaListContainer" style="display:flex; flex-direction:column; gap:7px;"></div>
+          </div>
+        </div>
+
+        <!-- PESTAÑA 2: ÓRBITAS Y NAVE -->
+        <div id="tabOrbits" class="studio-tab-pane">
+          <div class="setting-card-box">
+            <div class="brutal-kicker">NAVE EN ALA DELTA Y TRAYECTORIA</div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+              <div class="range-control-group">
+                <div class="brutal-kicker">VELOCIDAD CRUCERO NAVE (<span id="shipSpeedLabel">65 px/s</span>)</div>
+                <input type="range" id="shipSpeedRange" min="25" max="160" step="5" value="65" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">ESTELA IÓNICA (<span id="trailLengthLabel">36 nodos</span>)</div>
+                <input type="range" id="trailLengthRange" min="0" max="70" step="2" value="36" />
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card-box">
+            <div class="brutal-kicker">SISTEMA SOLAR KEPLERIANO Y ESTRELLA BINARIA</div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+              <div class="range-control-group">
+                <div class="brutal-kicker">PROBABILIDAD ESTRELLA DOBLE (<span id="binaryProbLabel">70%</span>)</div>
+                <input type="range" id="binaryProbRange" min="0" max="100" step="5" value="70" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">EXCENTRICIDAD ORBITAL (<span id="eccentricityMultLabel">100%</span>)</div>
+                <input type="range" id="eccentricityMultRange" min="20" max="150" step="5" value="100" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">VELOCIDAD ORBITAL PLANETAS (<span id="orbitSpeedMultLabel">100%</span>)</div>
+                <input type="range" id="orbitSpeedMultRange" min="0" max="240" step="10" value="100" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PESTAÑA 3: INTERFAZ Y CRISTAL -->
+        <div id="tabInterface" class="studio-tab-pane">
+          <div class="setting-card-box">
+            <div class="brutal-kicker">VENTANAS TRANSLÚCIDAS Y BOTONES</div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+              <div class="range-control-group">
+                <div class="brutal-kicker">OPACIDAD DE VENTANAS (<span id="glassOpacityValLabel">68%</span>)</div>
+                <input type="range" id="glassOpacityRange" min="25" max="95" value="68" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">DESENFOQUE BLUR (<span id="glassBlurValLabel">16px</span>)</div>
+                <input type="range" id="glassBlurRange" min="0" max="32" value="16" />
+              </div>
+              <div class="range-control-group">
+                <div class="brutal-kicker">REDONDEO DE BOTONES (<span id="btnRadiusValLabel">10px</span>)</div>
+                <input type="range" id="btnRadiusRange" min="4" max="18" value="10" />
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card-box">
+            <div class="brutal-kicker">COLOR DE ACENTO</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="brutal-btn accent-preset-btn" data-accent="lunar">BLANCO LUNAR</button>
+              <button type="button" class="brutal-btn accent-preset-btn" data-accent="ice">CIAN ASTRAL</button>
+              <button type="button" class="brutal-btn accent-preset-btn" data-accent="amber">ÁMBAR ESTELAR</button>
+              <button type="button" class="brutal-btn accent-preset-btn" data-accent="violet">LAVANDA NEBULAR</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="brutal-footer">
+        <button type="button" id="btnResetAllCustomization" class="brutal-btn">RESTAURAR POR DEFECTO</button>
+        <button type="button" id="btnCloseStudioDone" class="brutal-btn primary">LISTO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Temporizador Pomodoro -->
+  <div id="timerModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 400px;">
+      <div class="brutal-header">
+        <div>
+          <div class="brutal-kicker">ENFOQUE PROFUNDO</div>
+          <div id="timerTargetStarName" style="font-family:var(--font-mono); font-size:12px; font-weight:700;">OBJETIVO</div>
+        </div>
+        <button type="button" id="btnCloseTimerModal" class="brutal-icon-btn">×</button>
+      </div>
+      <div class="brutal-body" style="align-items:center; text-align:center;">
+        <div id="timerDisplayLarge" style="font-family:var(--font-mono); font-size:42px; font-weight:700; padding:10px 0;">25:00</div>
+        <div style="display:flex; gap:7px;">
+          <button type="button" class="brutal-btn timer-preset-btn" data-mins="25">25 MIN</button>
+          <button type="button" class="brutal-btn timer-preset-btn" data-mins="50">50 MIN</button>
+        </div>
+      </div>
+      <div class="brutal-footer">
+        <button type="button" id="btnTimerReset" class="brutal-btn">REINICIAR</button>
+        <button type="button" id="btnTimerStartPause" class="brutal-btn primary">INICIAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Paleta de Comandos (Ctrl+K) -->
+  <div id="cmdModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 520px;">
+      <div class="brutal-header">
+        <input type="text" id="cmdSearchInput" class="brutal-title-input" placeholder="BUSCAR ESTRELLA, NOTA MARKDOWN O ACCIÓN..." />
+        <button type="button" id="btnCloseCmdModal" class="brutal-icon-btn">×</button>
+      </div>
+      <div id="cmdResultsList" class="brutal-body" style="max-height: 55vh;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Persistencia Local-First, Sincronización Obsidian e Instantáneas (Snapshots) -->
+  <div id="settingsModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 640px;">
+      <div class="brutal-header">
+        <div>
+          <div class="brutal-kicker">ARQUITECTURA LOCAL-FIRST · OBSIDIAN &amp; SNAPSHOTS</div>
+          <div style="font-family:var(--font-mono); font-size:13px; font-weight:700;">SINCRONIZACIÓN Y COPIAS DE SEGURIDAD</div>
+        </div>
+        <button type="button" id="btnCloseSettingsModal" class="brutal-icon-btn">×</button>
+      </div>
+      <div class="brutal-body">
+        <!-- BLOQUE 1: CARPETA REAL LOCAL (FILE SYSTEM ACCESS API) -->
+        <div class="setting-card-box">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <div class="brutal-kicker">1. CARPETA REAL DEL SISTEMA (ARCHIVOS .MD + FRONTMATTER YAML)</div>
+            <span id="vaultStatusBadge" class="brutal-kicker" style="color:var(--text-main);">SIN CARPETA VINCULADA</span>
+          </div>
+          <div style="font-family:var(--font-mono); font-size:10.5px; color:var(--text-muted); line-height:1.45;">
+            Vincula una carpeta de tu disco duro para guardar cada estrella y planeta como archivos <code style="color:#fff;">.md</code> independientes compatibles con Obsidian, Syncthing o Git.
+          </div>
+          <div style="display:flex; gap:7px; flex-wrap:wrap;">
+            <button type="button" id="btnLinkLocalFolder" class="brutal-btn primary">📁 VINCULAR CARPETA LOCAL</button>
+            <button type="button" id="btnSyncNowFolder" class="brutal-btn" style="display:none;">↻ SINCRONIZAR AHORA</button>
+            <button type="button" id="btnReadFromFolder" class="brutal-btn" style="display:none;">↓ LEER DESDE CARPETA</button>
+            <button type="button" id="btnUnlinkLocalFolder" class="brutal-btn" style="display:none;">DESVINCULAR</button>
+            <label class="brutal-btn" style="cursor:pointer;" title="Compatible con Android y navegadores sin File System Access API">
+              📂 IMPORTAR CARPETA (.MD)
+              <input type="file" id="inputFallbackFolder" webkitdirectory directory multiple style="display:none;" />
+            </label>
+          </div>
+        </div>
+
+        <!-- BLOQUE 2: INSTANTÁNEAS AUTOMÁTICAS (SNAPSHOTS) -->
+        <div class="setting-card-box">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <div class="brutal-kicker">2. INSTANTÁNEAS AUTOMÁTICAS (SNAPSHOTS · <span id="snapshotCountLabel">0</span>/15)</div>
+            <button type="button" id="btnCreateManualSnapshot" class="brutal-btn">+ CREAR INSTANTÁNEA</button>
+          </div>
+          <div style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">
+            Se crea automáticamente una instantánea antes de eliminar estrellas, planetas o reestructurar conexiones.
+          </div>
+          <div id="snapshotsListContainer" style="display:flex; flex-direction:column; gap:6px; max-height:175px; overflow-y:auto;"></div>
+        </div>
+
+        <!-- BLOQUE 3: EXPORTACIÓN PORTABLE -->
+        <div class="setting-card-box">
+          <div class="brutal-kicker">3. EXPORTACIÓN PORTABLE</div>
+          <div style="display:flex; gap:7px; flex-wrap:wrap;">
+            <button type="button" id="btnExportMd" class="brutal-btn">VAULT MARKDOWN + YAML (.MD)</button>
+            <button type="button" id="btnExportJson" class="brutal-btn">RESPALDO COMPLETO (.JSON)</button>
+            <label class="brutal-btn" style="cursor:pointer;">
+              IMPORTAR .JSON
+              <input type="file" id="inputImportJson" accept=".json" style="display:none;" />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="brutal-footer">
+        <button type="button" id="btnResetDemo" class="brutal-btn">REINICIAR MAPA DE EJEMPLO</button>
+        <button type="button" id="btnCloseSettingsDone" class="brutal-btn primary">CERRAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Guía de Atajos (?) -->
+  <div id="helpModal" class="brutal-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="brutal-window" style="max-width: 460px;">
+      <div class="brutal-header">
+        <div>
+          <div class="brutal-kicker">CONTROLES Y ATAJOS</div>
+          <div style="font-family:var(--font-mono); font-size:13px; font-weight:700;">GUÍA RÁPIDA</div>
+        </div>
+        <button type="button" id="btnCloseHelpModal" class="brutal-icon-btn">×</button>
+      </div>
+      <div class="brutal-body" style="font-family:var(--font-mono); font-size:11px; gap:6px;">
+        <div><strong>CLIC EN ESTRELLA</strong> — Enviar nave en ala delta hacia ella</div>
+        <div><strong>DOBLE CLIC / ENTER</strong> — Entrar al Sistema Solar</div>
+        <div><strong>B / + RAMA</strong> — Crear ramificación en paralelo</div>
+        <div><strong>L / ENLAZAR</strong> — Conectar o converger dos estrellas</div>
+        <div><strong>N</strong> — Añadir estrella secuencial</div>
+        <div><strong>F</strong> — Centrar cámara</div>
+        <div><strong>CTRL + K</strong> — Paleta de búsqueda</div>
+        <div><strong>CTRL + Z</strong> — Deshacer</div>
+        <div><strong>ESC</strong> — Cerrar ventana o volver</div>
+      </div>
+      <div class="brutal-footer" style="justify-content:flex-end;">
+        <button type="button" id="btnCloseHelpDone" class="brutal-btn primary">ENTENDIDO</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. ALMACENAMIENTO SEGURO, UTILIDADES Y ANIMACIÓN DE MODALES
+         ===================================================================== */
+      const memStore = {};
+      const SafeStorage = {
+        get: function (k) {
+          try { return window.localStorage.getItem(k); } catch (e) { return memStore[k] || null; }
+        },
+        set: function (k, v) {
+          memStore[k] = String(v);
+          try { window.localStorage.setItem(k, String(v)); } catch (e) {}
+        }
+      };
+
+      function uid(prefix) {
+        return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function sanitizeFilename(name) {
+        return String(name || 'nodo')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9 _-]/g, '')
+          .trim()
+          .replace(/\s+/g, '_')
+          .slice(0, 48) || 'nodo';
+      }
+
+      function normalizeRad(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toastBanner');
+        if (!el) return;
+        if (toastTimer) clearTimeout(toastTimer);
+        el.textContent = msg;
+        el.style.display = 'block';
+        requestAnimationFrame(function () { el.classList.add('is-visible'); });
+        toastTimer = setTimeout(function () {
+          el.classList.remove('is-visible');
+          setTimeout(function () { el.style.display = 'none'; }, 210);
+        }, 2200);
+      }
+
+      const modalTimers = new WeakMap();
+      function openModalAnimated(el) {
+        if (!el) return;
+        const prev = modalTimers.get(el);
+        if (prev) clearTimeout(prev);
+        el.classList.add('is-open');
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { el.classList.add('is-entered'); });
+        });
+      }
+
+      function closeModalAnimated(el) {
+        if (!el) return;
+        el.classList.remove('is-entered');
+        const prev = modalTimers.get(el);
+        if (prev) clearTimeout(prev);
+        modalTimers.set(el, setTimeout(function () {
+          el.classList.remove('is-open');
+          modalTimers.delete(el);
+        }, 290));
+      }
+
+      /* =====================================================================
+         2. PREFERENCIAS DE INTERFAZ Y FÍSICA
+         ===================================================================== */
+      const STUDIO_KEY = 'constelacion_studio_clean_v1';
+      const ACCENTS = {
+        lunar: { color: '#e8eef8', contrast: '#080c14', glow: 'rgba(232, 238, 248, 0.25)' },
+        ice: { color: '#bde6fa', contrast: '#061218', glow: 'rgba(189, 230, 250, 0.25)' },
+        amber: { color: '#f5dfb8', contrast: '#161006', glow: 'rgba(245, 223, 184, 0.25)' },
+        violet: { color: '#dcd2f7', contrast: '#100b1a', glow: 'rgba(220, 210, 247, 0.25)' }
+      };
+
+      function defaultStudioPrefs() {
+        return {
+          glassOpacity: 68,
+          glassBlur: 16,
+          btnRadius: 10,
+          accentPreset: 'lunar',
+          shipCruiseSpeed: 65,
+          trailMaxLength: 36,
+          binaryProbability: 70,
+          eccentricityMult: 100,
+          orbitSpeedMult: 100
+        };
+      }
+
+      let studioPrefs = (function () {
+        try {
+          const parsed = JSON.parse(SafeStorage.get(STUDIO_KEY));
+          if (parsed && typeof parsed === 'object') return Object.assign(defaultStudioPrefs(), parsed);
+        } catch (e) {}
+        return defaultStudioPrefs();
+      })();
+
+      function applyStudioPrefs() {
+        const r = document.documentElement;
+        const acc = ACCENTS[studioPrefs.accentPreset] || ACCENTS.lunar;
+        r.style.setProperty('--ui-glass-alpha', (studioPrefs.glassOpacity / 100).toFixed(2));
+        r.style.setProperty('--ui-glass-blur', studioPrefs.glassBlur + 'px');
+        r.style.setProperty('--btn-radius', studioPrefs.btnRadius + 'px');
+        r.style.setProperty('--panel-radius', (studioPrefs.btnRadius + 4) + 'px');
+        r.style.setProperty('--accent-color', acc.color);
+        r.style.setProperty('--accent-contrast', acc.contrast);
+        r.style.setProperty('--accent-glow', acc.glow);
+        SafeStorage.set(STUDIO_KEY, JSON.stringify(studioPrefs));
+      }
+      applyStudioPrefs();
+
+      /* =====================================================================
+         3. ESTADO INICIAL PRECARGADO (5 ESTRELLAS + 2 RAMAS EN PARALELO)
+         ===================================================================== */
+      const STATE_KEY = 'constelacion_data_clean_v1';
+      const SNAPSHOTS_KEY = 'constelacion_snapshots_v1';
+      const undoStack = [];
+
+      function createWidget(type, customData) {
+        const defaults = {
+          nota_md: {
+            markdown: '# Síntesis del Nodo\nConectar con [[Ejecución del núcleo]] para mantener claridad.\n\n- [x] Estructura inicial lista\n- [ ] Completar bloque de enfoque\n\n#estrategia #foco'
+          },
+          checklist: {
+            items: [
+              { id: uid('chk'), text: 'Definir criterio de éxito', done: true },
+              { id: uid('chk'), text: 'Ejecutar primera iteración', done: false }
+            ]
+          },
+          metrica: { label: 'Progreso del Hito', current: 40, target: 100 },
+          si_entonces: {
+            trigger: 'Cuando empiece la jornada a las 09:00',
+            action: 'Dedicaré 25 minutos sin interrupciones a esta órbita'
+          },
+          woop: {
+            wish: 'Completar el entregable principal',
+            outcome: 'Avance sólido en la constelación',
+            obstacle: 'Distracciones externas',
+            plan: 'Activar temporizador Pomodoro'
+          },
+          bitacora: {
+            entries: [{ id: uid('log'), date: new Date().toISOString().slice(0, 10), text: 'Sistema orbital inicializado.' }]
+          }
+        };
+        return {
+          id: uid('w'),
+          type: type,
+          data: customData || JSON.parse(JSON.stringify(defaults[type] || defaults.nota_md))
+        };
+      }
+
+      function createDefaultPlanets() {
+        return [
+          {
+            id: uid('pl'),
+            name: 'Segundo Cerebro',
+            orbit: 1,
+            archetype: 'ringed',
+            angle: 0.5,
+            speed: 0.24,
+            widgets: [createWidget('nota_md')]
+          },
+          {
+            id: uid('pl'),
+            name: 'Plan de Acción',
+            orbit: 2,
+            archetype: 'binary',
+            angle: 2.4,
+            speed: 0.17,
+            widgets: [createWidget('checklist'), createWidget('metrica')]
+          },
+          {
+            id: uid('pl'),
+            name: 'Enfoque WOOP',
+            orbit: 3,
+            archetype: 'crystalline',
+            angle: 4.3,
+            speed: 0.12,
+            widgets: [createWidget('si_entonces'), createWidget('woop')]
+          }
+        ];
+      }
+
+      function createDemoState() {
+        const s1 = uid('st');
+        const s2 = uid('st');
+        const s3a = uid('st');
+        const s3b = uid('st');
+        const s4 = uid('st');
+
+        return {
+          activeConstellationId: 'const_main',
+          constellations: [
+            {
+              id: 'const_main',
+              name: 'TRAYECTORIA PRINCIPAL',
+              currentStarId: s2,
+              stars: [
+                { id: s1, title: 'Cimientos y visión', status: 'completed', progress: 100, deadline: '', tags: ['base'], x: 0, y: 210, planets: createDefaultPlanets() },
+                { id: s2, title: 'Ejecución del núcleo', status: 'current', progress: 45, deadline: '', tags: ['foco', 'nucleo'], x: 0, y: 70, planets: createDefaultPlanets() },
+                { id: s3a, title: 'Rama A: Arquitectura', status: 'pending', progress: 0, deadline: '', tags: ['sistema'], x: -135, y: -75, planets: createDefaultPlanets() },
+                { id: s3b, title: 'Rama B: Experiencia', status: 'pending', progress: 0, deadline: '', tags: ['interfaz'], x: 135, y: -75, planets: createDefaultPlanets() },
+                { id: s4, title: 'Lanzamiento orbital', status: 'pending', progress: 0, deadline: '', tags: ['hito'], x: 0, y: -220, planets: createDefaultPlanets() }
+              ],
+              connections: [
+                [s1, s2],
+                [s2, s3a],
+                [s2, s3b],
+                [s3a, s4],
+                [s3b, s4]
+              ]
+            }
+          ]
+        };
+      }
+
+      let appState = (function () {
+        try {
+          const parsed = JSON.parse(SafeStorage.get(STATE_KEY));
+          if (parsed && Array.isArray(parsed.constellations) && parsed.constellations.length > 0) {
+            return parsed;
+          }
+        } catch (e) {}
+        return createDemoState();
+      })();
+
+      /* =====================================================================
+         3B. PERSISTENCIA LOCAL-FIRST: SNAPSHOTS AUTOMÁTICOS Y FILE SYSTEM API
+         ===================================================================== */
+      let snapshotsList = (function () {
+        try {
+          const parsed = JSON.parse(SafeStorage.get(SNAPSHOTS_KEY));
+          if (Array.isArray(parsed)) return parsed;
+        } catch (e) {}
+        return [];
+      })();
+
+      function saveSnapshotsStorage() {
+        SafeStorage.set(SNAPSHOTS_KEY, JSON.stringify(snapshotsList));
+      }
+
+      function createAutoSnapshot(reason) {
+        try {
+          const c = getActiveConstellation();
+          const snap = {
+            id: uid('snap'),
+            timestamp: new Date().toISOString(),
+            reason: reason || 'Punto de control automático',
+            starCount: c ? c.stars.length : 0,
+            payload: JSON.stringify(appState)
+          };
+          snapshotsList.unshift(snap);
+          if (snapshotsList.length > 15) snapshotsList.length = 15;
+          saveSnapshotsStorage();
+          renderSnapshotsUi();
+        } catch (e) {}
+      }
+
+      function restoreSnapshotById(snapId) {
+        const snap = snapshotsList.find(function (s) { return s.id === snapId; });
+        if (!snap) return;
+        try {
+          pushUndo();
+          appState = JSON.parse(snap.payload);
+          saveState();
+          updateConstellationSelector();
+          if (viewMode === 'solar') closeSolarSystem();
+          else rebuildStarNodes();
+          centerCameraOnCurrent();
+          showToast('INSTANTÁNEA RESTAURADA');
+        } catch (e) {
+          showToast('ERROR AL RESTAURAR');
+        }
+      }
+
+      function renderSnapshotsUi() {
+        const container = document.getElementById('snapshotsListContainer');
+        const lbl = document.getElementById('snapshotCountLabel');
+        if (!container || !lbl) return;
+        lbl.textContent = String(snapshotsList.length);
+        container.innerHTML = '';
+
+        if (snapshotsList.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.fontFamily = 'var(--font-mono)';
+          empty.style.fontSize = '10px';
+          empty.style.color = 'var(--text-dim)';
+          empty.textContent = 'Aún no hay instantáneas guardadas.';
+          container.appendChild(empty);
+          return;
+        }
+
+        snapshotsList.forEach(function (snap) {
+          const row = document.createElement('div');
+          row.className = 'snapshot-row';
+
+          const info = document.createElement('div');
+          info.style.minWidth = '0';
+          info.style.flex = '1';
+          const dtStr = snap.timestamp.replace('T', ' ').slice(0, 16);
+          info.innerHTML =
+            '<div style="color:var(--text-main); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' +
+              escapeHtml(snap.reason) +
+            '</div>' +
+            '<div style="color:var(--text-muted); font-size:9px;">' + dtStr + ' · ' + snap.starCount + ' ESTRELLAS</div>';
+
+          const btnRestore = document.createElement('button');
+          btnRestore.type = 'button';
+          btnRestore.className = 'brutal-btn';
+          btnRestore.style.padding = '5px 9px';
+          btnRestore.textContent = 'RESTAURAR';
+          btnRestore.addEventListener('click', function () { restoreSnapshotById(snap.id); });
+
+          row.appendChild(info);
+          row.appendChild(btnRestore);
+          container.appendChild(row);
+        });
+      }
+
+      /* Serialización YAML + Markdown compatible con Obsidian */
+      function serializeStarToMarkdown(constellation, star) {
+        const parentIds = constellation.connections
+          .filter(function (pair) { return pair[1] === star.id; })
+          .map(function (pair) { return pair[0]; });
+        const tags = Array.isArray(star.tags) ? star.tags : [];
+
+        const lines = [
+          '---',
+          'tipo: estrella',
+          'id: "' + star.id + '"',
+          'titulo: "' + String(star.title || '').replace(/"/g, '\\"') + '"',
+          'estado: ' + (star.status || 'pending'),
+          'progreso: ' + computeStarProgress(star),
+          'fecha_limite: "' + (star.deadline || '') + '"',
+          'padres: [' + parentIds.map(function (p) { return '"' + p + '"'; }).join(', ') + ']',
+          'etiquetas: [' + tags.map(function (t) { return '"' + t + '"'; }).join(', ') + ']',
+          'pos_x: ' + Math.round(star.x || 0),
+          'pos_y: ' + Math.round(star.y || 0),
+          '---',
+          '',
+          '# ★ ' + star.title,
+          ''
+        ];
+
+        (star.planets || []).forEach(function (pl) {
+          lines.push('- [[Planeta - ' + pl.name + ']] *(Órbita ' + (pl.orbit || 1) + ')*');
+        });
+
+        return lines.join('\n');
+      }
+
+      function serializePlanetToMarkdown(star, planet) {
+        const lines = [
+          '---',
+          'tipo: planeta',
+          'id: "' + planet.id + '"',
+          'estrella_padre: "' + star.id + '"',
+          'estrella_titulo: "' + String(star.title || '').replace(/"/g, '\\"') + '"',
+          'orbita: ' + (planet.orbit || 1),
+          'arquetipo: ' + (planet.archetype || 'telluric'),
+          '---',
+          '',
+          '# 🪐 ' + planet.name,
+          'Pertenece a [[' + star.title + ']]',
+          ''
+        ];
+
+        (planet.widgets || []).forEach(function (w) {
+          if (w.type === 'nota_md') {
+            lines.push(w.data.markdown || '', '');
+          } else if (w.type === 'checklist') {
+            lines.push('## Tareas');
+            (w.data.items || []).forEach(function (it) {
+              lines.push('- [' + (it.done ? 'x' : ' ') + '] ' + it.text);
+            });
+            lines.push('');
+          } else if (w.type === 'metrica') {
+            lines.push('## Métrica: ' + (w.data.label || 'Avance') + ' (' + (w.data.current || 0) + '/' + (w.data.target || 100) + ')', '');
+          } else if (w.type === 'si_entonces') {
+            lines.push('> **SI:** ' + (w.data.trigger || '') + ' → **ENTONCES:** ' + (w.data.action || ''), '');
+          } else if (w.type === 'woop') {
+            lines.push('## WOOP', '- **Deseo:** ' + (w.data.wish || ''), '- **Resultado:** ' + (w.data.outcome || ''), '- **Obstáculo:** ' + (w.data.obstacle || ''), '- **Plan:** ' + (w.data.plan || ''), '');
+          } else if (w.type === 'bitacora') {
+            lines.push('## Bitácora');
+            (w.data.entries || []).forEach(function (ent) {
+              lines.push('- `' + ent.date + '`: ' + ent.text);
+            });
+            lines.push('');
+          }
+        });
+
+        return lines.join('\n');
+      }
+
+      function parseYamlFrontmatter(text) {
+        const match = String(text || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+        if (!match) return { meta: {}, body: text || '' };
+        const meta = {};
+        match[1].split(/\r?\n/).forEach(function (line) {
+          const idx = line.indexOf(':');
+          if (idx === -1) return;
+          const key = line.slice(0, idx).trim();
+          let val = line.slice(idx + 1).trim();
+          if (val.startsWith('[') && val.endsWith(']')) {
+            meta[key] = val.slice(1, -1).split(',').map(function (s) {
+              return s.trim().replace(/^["']|["']$/g, '');
+            }).filter(Boolean);
+          } else {
+            meta[key] = val.replace(/^["']|["']$/g, '');
+          }
+        });
+        return { meta: meta, body: match[2] || '' };
+      }
+
+      let localVaultDirHandle = null;
+      let folderSyncDebounce = null;
+
+      function updateVaultHudStatus() {
+        const dot = document.getElementById('vaultHudDot');
+        const lbl = document.getElementById('vaultHudLabel');
+        const badge = document.getElementById('vaultStatusBadge');
+        const btnSync = document.getElementById('btnSyncNowFolder');
+        const btnRead = document.getElementById('btnReadFromFolder');
+        const btnUnlink = document.getElementById('btnUnlinkLocalFolder');
+
+        if (localVaultDirHandle) {
+          if (dot) dot.classList.add('is-linked');
+          if (lbl) lbl.textContent = localVaultDirHandle.name.toUpperCase();
+          if (badge) badge.textContent = 'CONECTADA: /' + localVaultDirHandle.name;
+          if (btnSync) btnSync.style.display = 'inline-block';
+          if (btnRead) btnRead.style.display = 'inline-block';
+          if (btnUnlink) btnUnlink.style.display = 'inline-block';
+        } else {
+          if (dot) dot.classList.remove('is-linked');
+          if (lbl) lbl.textContent = 'VAULT LOCAL';
+          if (badge) badge.textContent = 'SIN CARPETA VINCULADA';
+          if (btnSync) btnSync.style.display = 'none';
+          if (btnRead) btnRead.style.display = 'none';
+          if (btnUnlink) btnUnlink.style.display = 'none';
+        }
+      }
+
+      async function writeFileToDir(dirHandle, filename, content) {
+        const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+      }
+
+      async function syncToLocalFolder(silent) {
+        if (!localVaultDirHandle) return;
+        try {
+          const c = getActiveConstellation();
+          const mapDir = await localVaultDirHandle.getDirectoryHandle(sanitizeFilename(c.name), { create: true });
+          await writeFileToDir(mapDir, '_constelacion_estado.json', JSON.stringify(appState, null, 2));
+
+          for (let i = 0; i < c.stars.length; i++) {
+            const st = c.stars[i];
+            const starSlug = sanitizeFilename(st.title) + '_' + st.id.slice(-4);
+            await writeFileToDir(mapDir, starSlug + '.md', serializeStarToMarkdown(c, st));
+
+            const planets = st.planets || [];
+            for (let j = 0; j < planets.length; j++) {
+              const pl = planets[j];
+              const plFile = starSlug + '__Planeta_' + sanitizeFilename(pl.name) + '.md';
+              await writeFileToDir(mapDir, plFile, serializePlanetToMarkdown(st, pl));
+            }
+          }
+          if (!silent) showToast('CARPETA LOCAL SINCRONIZADA (.MD)');
+        } catch (err) {
+          if (!silent) showToast('PERMISO DE CARPETA REQUERIDO');
+        }
+      }
+
+      function scheduleFolderSync() {
+        if (!localVaultDirHandle) return;
+        if (folderSyncDebounce) clearTimeout(folderSyncDebounce);
+        folderSyncDebounce = setTimeout(function () {
+          syncToLocalFolder(true);
+        }, 900);
+      }
+
+      async function linkLocalFolder() {
+        if (!window.showDirectoryPicker) {
+          showToast('USA "IMPORTAR CARPETA (.MD)" EN ESTE NAVEGADOR');
+          return;
+        }
+        try {
+          localVaultDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          updateVaultHudStatus();
+          await syncToLocalFolder(false);
+        } catch (e) {
+          if (e && e.name !== 'AbortError') showToast('NO SE PUDO VINCULAR LA CARPETA');
+        }
+      }
+
+      async function readFromLocalFolder() {
+        if (!localVaultDirHandle) return;
+        try {
+          const c = getActiveConstellation();
+          const mapDir = await localVaultDirHandle.getDirectoryHandle(sanitizeFilename(c.name), { create: false });
+          const mdFiles = [];
+          for await (const entry of mapDir.values()) {
+            if (entry.kind === 'file' && entry.name.endsWith('.md')) {
+              const file = await entry.getFile();
+              const text = await file.text();
+              mdFiles.push({ name: entry.name, text: text });
+            }
+          }
+          if (mdFiles.length === 0) {
+            showToast('NO HAY ARCHIVOS .MD EN LA CARPETA');
+            return;
+          }
+          importMarkdownFilesArray(mdFiles);
+        } catch (e) {
+          showToast('SUBCARPETA DEL MAPA NO ENCONTRADA');
+        }
+      }
+
+      function importMarkdownFilesArray(filesArray) {
+        const starsMap = {};
+        const planetsByStar = {};
+        const pendingConnections = [];
+
+        filesArray.forEach(function (f) {
+          const parsed = parseYamlFrontmatter(f.text);
+          const m = parsed.meta;
+          if (m.tipo === 'estrella' && m.id) {
+            starsMap[m.id] = {
+              id: m.id,
+              title: m.titulo || f.name.replace(/\.md$/, ''),
+              status: m.estado || 'pending',
+              progress: Number(m.progreso || 0),
+              deadline: m.fecha_limite || '',
+              tags: Array.isArray(m.etiquetas) ? m.etiquetas : [],
+              x: Number(m.pos_x || 0),
+              y: Number(m.pos_y || 0),
+              planets: []
+            };
+            if (Array.isArray(m.padres)) {
+              m.padres.forEach(function (pid) { pendingConnections.push([pid, m.id]); });
+            }
+          } else if (m.tipo === 'planeta' && m.estrella_padre) {
+            planetsByStar[m.estrella_padre] = planetsByStar[m.estrella_padre] || [];
+            const cleanBody = parsed.body.replace(/^#\s+🪐.*\r?\nPertenece a \[\[.*\]\]\r?\n*/m, '').trim();
+            planetsByStar[m.estrella_padre].push({
+              id: m.id || uid('pl'),
+              name: f.name.replace(/^.*__Planeta_/, '').replace(/\.md$/, '').replace(/_/g, ' ') || 'Planeta',
+              orbit: Number(m.orbita || 1),
+              archetype: m.arquetipo || 'telluric',
+              angle: Math.random() * Math.PI * 2,
+              speed: 0.2,
+              widgets: [createWidget('nota_md', { markdown: cleanBody || '# Nota importada' })]
+            });
+          }
+        });
+
+        const starIds = Object.keys(starsMap);
+        if (starIds.length === 0) {
+          showToast('NO SE DETECTARON METADATOS YAML DE ESTRELLAS');
+          return;
+        }
+
+        createAutoSnapshot('Antes de importar carpeta .md');
+        pushUndo();
+        const c = getActiveConstellation();
+        starIds.forEach(function (sid) {
+          starsMap[sid].planets = (planetsByStar[sid] && planetsByStar[sid].length > 0)
+            ? planetsByStar[sid]
+            : createDefaultPlanets();
+        });
+        c.stars = starIds.map(function (sid) { return starsMap[sid]; });
+        c.connections = pendingConnections.filter(function (p) { return starsMap[p[0]] && starsMap[p[1]]; });
+        const curr = c.stars.find(function (s) { return s.status === 'current'; }) || c.stars[0];
+        c.currentStarId = curr.id;
+
+        saveState();
+        rebuildStarNodes();
+        centerCameraOnCurrent();
+        showToast('VAULT .MD IMPORTADO (' + c.stars.length + ' ESTRELLAS)');
+      }
+
+      function saveState() {
+        SafeStorage.set(STATE_KEY, JSON.stringify(appState));
+        scheduleFolderSync();
+      }
+
+      function pushUndo() {
+        undoStack.push(JSON.stringify(appState));
+        if (undoStack.length > 25) undoStack.shift();
+      }
+
+      function performUndo() {
+        if (undoStack.length === 0) { showToast('NADA QUE DESHACER'); return; }
+        try {
+          appState = JSON.parse(undoStack.pop());
+          saveState();
+          updateConstellationSelector();
+          if (viewMode === 'solar') {
+            const st = getCurrentSolarStar();
+            if (st) renderSolarSystem(st);
+            else closeSolarSystem();
+          } else {
+            rebuildStarNodes();
+          }
+          showToast('ACCIÓN DESHECHA');
+        } catch (e) {}
+      }
+
+      function getActiveConstellation() {
+        return appState.constellations.find(function (c) {
+          return c.id === appState.activeConstellationId;
+        }) || appState.constellations[0];
+      }
+
+      function computeStarProgress(star) {
+        if (star.status === 'completed') return 100;
+        let total = 0;
+        let done = 0;
+        (star.planets || []).forEach(function (pl) {
+          (pl.widgets || []).forEach(function (w) {
+            if (w.type === 'checklist' && Array.isArray(w.data.items)) {
+              w.data.items.forEach(function (it) {
+                total++;
+                if (it.done) done++;
+              });
+            }
+          });
+        });
+        return total > 0 ? Math.round((done / total) * 100) : Number(star.progress || 0);
+      }
+
+      function getNextStar(c, fromId) {
+        const out = c.connections
+          .filter(function (pair) { return pair[0] === fromId; })
+          .map(function (pair) { return c.stars.find(function (s) { return s.id === pair[1]; }); })
+          .filter(Boolean);
+        return out.find(function (s) { return s.status !== 'completed'; }) || out[0] || null;
+      }
+
+      /* =====================================================================
+         4. MOTOR ASTRONÓMICO HÍBRIDO ULTRARRÁPIDO (60 FPS, SIN BUCLES POR PÍXEL)
+         ===================================================================== */
+      const spaceCanvas = document.getElementById('spaceCanvas');
+      const bgCtx = spaceCanvas.getContext('2d');
+      let viewportW = Math.max(1, window.innerWidth || 1024);
+      let viewportH = Math.max(1, window.innerHeight || 768);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const starCacheCanvas = document.createElement('canvas');
+      const starCacheCtx = starCacheCanvas.getContext('2d');
+      const galaxyCacheCanvas = document.createElement('canvas');
+      const galaxyCacheCtx = galaxyCacheCanvas.getContext('2d');
+      const nebulaCacheMap = {};
+
+      const GALAXY_CFG_KEY = 'constelacion_galaxy_clean_v1';
+
+      function defaultGalaxyConfig() {
+        return {
+          type: 'milkyway',
+          theme: 'photo',
+          starCount: 4500,
+          colorIntensity: 100,
+          galaxySize: 115,
+          tiltDeg: -32,
+          dustLanes: 100,
+          speed: 100,
+          nebulaIntensity: 65,
+          nebulas: [
+            { id: uid('neb'), x: 0.28, y: 0.62, scale: 1.25, opacity: 0.36, tint: 'dust' },
+            { id: uid('neb'), x: 0.56, y: 0.46, scale: 1.35, opacity: 0.38, tint: 'slate' },
+            { id: uid('neb'), x: 0.72, y: 0.30, scale: 1.15, opacity: 0.30, tint: 'hii' }
+          ]
+        };
+      }
+
+      let galaxyConfig = (function () {
+        try {
+          const p = JSON.parse(SafeStorage.get(GALAXY_CFG_KEY));
+          if (p && p.type && Array.isArray(p.nebulas)) return Object.assign(defaultGalaxyConfig(), p);
+        } catch (e) {}
+        return defaultGalaxyConfig();
+      })();
+
+      function saveGalaxyConfig() {
+        SafeStorage.set(GALAXY_CFG_KEY, JSON.stringify(galaxyConfig));
+      }
+
+      function adjustSat(rgb, sat) {
+        const lum = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+        return [
+          Math.round(Math.max(0, Math.min(255, lum + (rgb[0] - lum) * sat))),
+          Math.round(Math.max(0, Math.min(255, lum + (rgb[1] - lum) * sat))),
+          Math.round(Math.max(0, Math.min(255, lum + (rgb[2] - lum) * sat)))
+        ];
+      }
+
+      function rgbStr(rgb) {
+        return rgb[0] + ', ' + rgb[1] + ', ' + rgb[2];
+      }
+
+      function gaussianRand() {
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      function rebuildGalaxyOffscreen() {
+        const size = 640;
+        galaxyCacheCanvas.width = size;
+        galaxyCacheCanvas.height = size;
+        galaxyCacheCtx.clearRect(0, 0, size, size);
+
+        if (galaxyConfig.type === 'deep') return;
+
+        const isMono = galaxyConfig.theme === 'mono';
+        const sat = isMono ? 0 : (galaxyConfig.colorIntensity / 100);
+        const coreCol = rgbStr(adjustSat([245, 228, 195], sat));
+        const midCol = rgbStr(adjustSat([217, 171, 108], sat));
+        const armBlue = rgbStr(adjustSat([152, 188, 232], sat));
+        const outerSteel = rgbStr(adjustSat([100, 137, 191], sat));
+        const hiiPink = rgbStr(adjustSat([179, 116, 141], sat));
+        const dustMult = (galaxyConfig.dustLanes !== undefined ? galaxyConfig.dustLanes : 100) / 100;
+
+        const cx = size * 0.5;
+        const cy = size * 0.5;
+        const maxR = size * 0.46;
+
+        galaxyCacheCtx.save();
+        galaxyCacheCtx.globalCompositeOperation = 'screen';
+
+        const outerHalo = galaxyCacheCtx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR);
+        outerHalo.addColorStop(0, 'rgba(' + midCol + ', 0.24)');
+        outerHalo.addColorStop(0.45, 'rgba(' + armBlue + ', 0.14)');
+        outerHalo.addColorStop(0.78, 'rgba(' + outerSteel + ', 0.06)');
+        outerHalo.addColorStop(1, 'rgba(' + outerSteel + ', 0)');
+        galaxyCacheCtx.fillStyle = outerHalo;
+        galaxyCacheCtx.beginPath();
+        galaxyCacheCtx.arc(cx, cy, maxR, 0, Math.PI * 2);
+        galaxyCacheCtx.fill();
+
+        const armCount = 2;
+        const pitch = galaxyConfig.type === 'milkyway' ? 3.4 : 4.1;
+        for (let arm = 0; arm < armCount; arm++) {
+          for (let step = 0; step < 52; step++) {
+            const t = step / 52;
+            const r = (0.10 + t * 0.82) * maxR;
+            const theta = arm * Math.PI + pitch * Math.log(t + 0.14) + Math.sin(step * 0.7 + arm) * 0.22;
+            const jitterR = Math.cos(step * 1.3 + arm * 2) * 14;
+            const px = cx + Math.cos(theta) * (r + jitterR);
+            const py = cy + Math.sin(theta) * (r + jitterR);
+            const blobR = 26 + t * 44;
+
+            const isHiiKnot = !isMono && sat > 0.15 && (step % 11 === 4) && t > 0.25 && t < 0.78;
+            const cloudRgb = isHiiKnot ? hiiPink : (t < 0.28 ? midCol : (t < 0.68 ? armBlue : outerSteel));
+            const alpha = (isHiiKnot ? 0.13 : 0.11) * (1 - t * 0.55);
+
+            const grad = galaxyCacheCtx.createRadialGradient(px, py, 0, px, py, blobR);
+            grad.addColorStop(0, 'rgba(' + cloudRgb + ', ' + alpha.toFixed(3) + ')');
+            grad.addColorStop(0.55, 'rgba(' + cloudRgb + ', ' + (alpha * 0.42).toFixed(3) + ')');
+            grad.addColorStop(1, 'rgba(' + cloudRgb + ', 0)');
+            galaxyCacheCtx.fillStyle = grad;
+            galaxyCacheCtx.beginPath();
+            galaxyCacheCtx.arc(px, py, blobR, 0, Math.PI * 2);
+            galaxyCacheCtx.fill();
+          }
+        }
+
+        if (dustMult > 0.05) {
+          galaxyCacheCtx.globalCompositeOperation = 'source-atop';
+          for (let d = 0; d < 38; d++) {
+            const t = (d / 38);
+            const r = (0.14 + t * 0.68) * maxR;
+            const theta = (d % 2) * Math.PI + pitch * Math.log(t + 0.14) + 0.26 + Math.sin(d * 1.7) * 0.18;
+            const dx = cx + Math.cos(theta) * r;
+            const dy = cy + Math.sin(theta) * r;
+            const dustR = 16 + (d % 5) * 7;
+
+            const dGrad = galaxyCacheCtx.createRadialGradient(dx, dy, 0, dx, dy, dustR);
+            dGrad.addColorStop(0, 'rgba(3, 5, 8, ' + Math.min(0.65, 0.34 * dustMult).toFixed(3) + ')');
+            dGrad.addColorStop(1, 'rgba(3, 5, 8, 0)');
+            galaxyCacheCtx.fillStyle = dGrad;
+            galaxyCacheCtx.beginPath();
+            galaxyCacheCtx.arc(dx, dy, dustR, 0, Math.PI * 2);
+            galaxyCacheCtx.fill();
+          }
+        }
+
+        galaxyCacheCtx.globalCompositeOperation = 'screen';
+        const bulge = galaxyCacheCtx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 0.32);
+        bulge.addColorStop(0, 'rgba(' + coreCol + ', 0.68)');
+        bulge.addColorStop(0.35, 'rgba(' + midCol + ', 0.28)');
+        bulge.addColorStop(1, 'rgba(' + midCol + ', 0)');
+        galaxyCacheCtx.fillStyle = bulge;
+        galaxyCacheCtx.beginPath();
+        galaxyCacheCtx.arc(cx, cy, maxR * 0.32, 0, Math.PI * 2);
+        galaxyCacheCtx.fill();
+
+        for (let s = 0; s < 900; s++) {
+          const armIdx = s % 2;
+          const rNorm = Math.pow(Math.random(), 0.78);
+          const r = rNorm * maxR * 0.94;
+          const theta = armIdx * Math.PI + pitch * Math.log(rNorm + 0.14) + gaussianRand() * 0.55;
+          const sx = cx + Math.cos(theta) * r;
+          const sy = cy + Math.sin(theta) * r;
+          const stCol = rNorm < 0.24 ? coreCol : (Math.random() < 0.35 ? midCol : armBlue);
+          galaxyCacheCtx.fillStyle = 'rgba(' + stCol + ', ' + (0.18 + Math.random() * 0.45).toFixed(2) + ')';
+          galaxyCacheCtx.fillRect(sx, sy, 1.1, 1.1);
+        }
+
+        galaxyCacheCtx.restore();
+      }
+
+      function getNebulaSprite(tint) {
+        const key = (tint || 'dust') + '_' + galaxyConfig.theme + '_' + galaxyConfig.colorIntensity;
+        if (nebulaCacheMap[key]) return nebulaCacheMap[key];
+
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+
+        const isMono = galaxyConfig.theme === 'mono';
+        const sat = isMono ? 0 : (galaxyConfig.colorIntensity / 100);
+        const baseRgb = tint === 'hii'
+          ? adjustSat([179, 116, 141], sat)
+          : (tint === 'slate' ? adjustSat([142, 174, 214], sat) : adjustSat([208, 192, 172], sat));
+        const colStr = rgbStr(baseRgb);
+
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < 16; i++) {
+          const angle = (i / 16) * Math.PI * 2 + (i % 3) * 0.5;
+          const dist = (i % 4) * 14;
+          const bx = size * 0.5 + Math.cos(angle) * dist;
+          const by = size * 0.5 + Math.sin(angle) * dist;
+          const br = 52 + (i % 5) * 12;
+
+          const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+          g.addColorStop(0, 'rgba(' + colStr + ', 0.08)');
+          g.addColorStop(0.55, 'rgba(' + colStr + ', 0.035)');
+          g.addColorStop(1, 'rgba(' + colStr + ', 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        nebulaCacheMap[key] = c;
+        return c;
+      }
+
+      let dynamicBgStars = [];
+      let galaxyAngle = 0;
+
+      function rebuildStarfieldCache() {
+        const total = Math.min(6500, Math.max(1500, Number(galaxyConfig.starCount || 4500)));
+        const isMono = galaxyConfig.theme === 'mono';
+        const sat = isMono ? 0 : (galaxyConfig.colorIntensity / 100);
+        const spectralPalette = [
+          rgbStr(adjustSat([170, 204, 250], sat)),
+          rgbStr(adjustSat([226, 236, 252], sat)),
+          '255, 255, 255',
+          rgbStr(adjustSat([248, 234, 204], sat)),
+          rgbStr(adjustSat([232, 192, 142], sat))
+        ];
+
+        const tileW = Math.max(1280, viewportW);
+        const tileH = Math.max(960, viewportH);
+        starCacheCanvas.width = tileW;
+        starCacheCanvas.height = tileH;
+        starCacheCtx.clearRect(0, 0, tileW, tileH);
+
+        const staticCount = Math.max(500, total - 600);
+        for (let i = 0; i < staticCount; i++) {
+          let nx = Math.random();
+          let ny = Math.random();
+
+          if (galaxyConfig.type === 'milkyway' && Math.random() < 0.52) {
+            const t = Math.random();
+            const band = gaussianRand() * 0.13;
+            nx = (t + band * 0.55 + 1) % 1;
+            ny = ((1 - t) * 0.85 + 0.08 + band + 1) % 1;
+          }
+
+          const x = nx * tileW;
+          const y = ny * tileH;
+          const mag = Math.pow(Math.random(), 4.0);
+          const r = 0.35 + mag * 1.25;
+          const alpha = 0.18 + mag * 0.74;
+          const rgb = spectralPalette[i % spectralPalette.length];
+
+          starCacheCtx.fillStyle = 'rgba(' + rgb + ', ' + alpha.toFixed(2) + ')';
+          if (r < 0.65) {
+            starCacheCtx.fillRect(x, y, 1, 1);
+          } else {
+            starCacheCtx.beginPath();
+            starCacheCtx.arc(x, y, r, 0, Math.PI * 2);
+            starCacheCtx.fill();
+          }
+        }
+
+        dynamicBgStars = [];
+        for (let j = 0; j < 600; j++) {
+          const mag = Math.pow(Math.random(), 2.8);
+          dynamicBgStars.push({
+            nx: Math.random(),
+            ny: Math.random(),
+            radius: 0.5 + mag * 1.4,
+            layer: mag > 0.66 ? 3 : (mag > 0.33 ? 2 : 1),
+            alpha: 0.3 + mag * 0.7,
+            rgb: spectralPalette[j % spectralPalette.length],
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.2 + Math.random() * 2.4
+          });
+        }
+      }
+
+      function rebuildAllSpaceLayers() {
+        rebuildStarfieldCache();
+        rebuildGalaxyOffscreen();
+      }
+
+      function renderGalaxyBackdrop(timeSec, dt) {
+        bgCtx.fillStyle = '#030508';
+        bgCtx.fillRect(0, 0, viewportW, viewportH);
+
+        const speedMult = (galaxyConfig.speed !== undefined ? galaxyConfig.speed : 100) / 100;
+        const sizeMult = (galaxyConfig.galaxySize || 115) / 100;
+        const nebMult = (galaxyConfig.nebulaIntensity !== undefined ? galaxyConfig.nebulaIntensity : 65) / 100;
+        const tiltRad = ((galaxyConfig.tiltDeg !== undefined ? galaxyConfig.tiltDeg : -32) * Math.PI) / 180;
+
+        const tw = starCacheCanvas.width || 1280;
+        const th = starCacheCanvas.height || 960;
+        const ox = (((camera.x * 0.05) % tw) + tw) % tw;
+        const oy = (((camera.y * 0.05) % th) + th) % th;
+        for (let tx = -tw; tx <= viewportW; tx += tw) {
+          for (let ty = -th; ty <= viewportH; ty += th) {
+            bgCtx.drawImage(starCacheCanvas, tx + ox, ty + oy);
+          }
+        }
+
+        if (nebMult > 0.01 && Array.isArray(galaxyConfig.nebulas)) {
+          bgCtx.save();
+          bgCtx.globalCompositeOperation = 'screen';
+          galaxyConfig.nebulas.forEach(function (neb, idx) {
+            const sprite = getNebulaSprite(neb.tint);
+            const gx = neb.x * viewportW + camera.x * 0.08 + Math.sin(timeSec * 0.05 * speedMult + idx) * 14;
+            const gy = neb.y * viewportH + camera.y * 0.08 + Math.cos(timeSec * 0.04 * speedMult + idx) * 10;
+            const drawSize = Math.max(viewportW, viewportH) * 0.72 * (neb.scale || 1.2);
+            bgCtx.globalAlpha = Math.min(0.85, (neb.opacity || 0.35) * nebMult * 1.4);
+            bgCtx.drawImage(sprite, gx - drawSize * 0.5, gy - drawSize * 0.5, drawSize, drawSize);
+          });
+          bgCtx.restore();
+        }
+
+        galaxyAngle += dt * 0.018 * speedMult;
+        if (galaxyConfig.type !== 'deep') {
+          const cx = viewportW * 0.5 + camera.x * 0.1;
+          const cy = viewportH * 0.48 + camera.y * 0.1;
+          const majorR = Math.max(viewportW, viewportH) * 0.62 * sizeMult;
+          const aspectY = galaxyConfig.type === 'milkyway' ? 0.52 : 0.36;
+
+          bgCtx.save();
+          bgCtx.translate(cx, cy);
+          bgCtx.rotate(tiltRad);
+          bgCtx.scale(1, aspectY);
+          bgCtx.rotate(galaxyAngle);
+          bgCtx.globalCompositeOperation = 'screen';
+          bgCtx.drawImage(galaxyCacheCanvas, -majorR, -majorR, majorR * 2, majorR * 2);
+          bgCtx.restore();
+        }
+
+        for (let i = 0; i < dynamicBgStars.length; i++) {
+          const st = dynamicBgStars[i];
+          const parallax = st.layer * 0.16;
+          const sx = (((st.nx * viewportW + camera.x * parallax) % viewportW) + viewportW) % viewportW;
+          const sy = (((st.ny * viewportH + camera.y * parallax + timeSec * st.layer * 1.4 * speedMult) % viewportH) + viewportH) % viewportH;
+          const twinkle = 0.72 + 0.28 * Math.sin(timeSec * st.speed + st.phase);
+          const alpha = Math.min(1, st.alpha * twinkle);
+
+          bgCtx.fillStyle = 'rgba(' + st.rgb + ', ' + alpha.toFixed(2) + ')';
+          if (warpSpeedBoost > 0.05) {
+            const stretch = warpSpeedBoost * st.layer * 18;
+            bgCtx.fillRect(sx, sy - stretch * 0.5, st.radius, st.radius + stretch);
+          } else {
+            bgCtx.beginPath();
+            bgCtx.arc(sx, sy, st.radius, 0, Math.PI * 2);
+            bgCtx.fill();
+          }
+        }
+      }
+
+      function resizeCanvas() {
+        viewportW = Math.max(1, window.innerWidth || 1024);
+        viewportH = Math.max(1, window.innerHeight || 768);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        spaceCanvas.width = Math.floor(viewportW * dpr);
+        spaceCanvas.height = Math.floor(viewportH * dpr);
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rebuildAllSpaceLayers();
+      }
+
+      /* =====================================================================
+         5. MAPA ASCENDENTE (▲), RAMAS EN PARALELO Y NAVE EN ALA DELTA
+         ===================================================================== */
+      const constellationViewport = document.getElementById('constellationViewport');
+      const constellationStage = document.getElementById('constellationStage');
+      const starsContainer = document.getElementById('starsContainer');
+      const deltaCraftNode = document.getElementById('deltaCraftNode');
+
+      let viewMode = 'constellation';
+      let solarStarId = null;
+      let activePlanetId = null;
+      let orbitsPaused = false;
+      let orbitSlowFactor = 1;
+      let warpSpeedBoost = 0;
+      let linkModeActive = false;
+      let linkSourceStarId = null;
+
+      const camera = { x: 0, y: 0, targetX: 0, targetY: 0, zoom: 1, targetZoom: 1 };
+      const starBodies = {};
+      const starDomNodes = {};
+      const craftPhysics = { x: 0, y: 70, vx: 0, vy: 0, angle: -Math.PI / 2, initialized: false };
+      const ionTrail = [];
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: viewportW * 0.5 + camera.x + wx * camera.zoom,
+          y: viewportH * 0.5 + camera.y + wy * camera.zoom
+        };
+      }
+
+      function syncStarBodies() {
+        const c = getActiveConstellation();
+        c.stars.forEach(function (st) {
+          if (!starBodies[st.id]) {
+            starBodies[st.id] = { x: st.x, y: st.y, dragging: false };
+          } else if (!starBodies[st.id].dragging) {
+            starBodies[st.id].x = st.x;
+            starBodies[st.id].y = st.y;
+          }
+        });
+      }
+
+      function updateParallelBadge() {
+        const c = getActiveConstellation();
+        const badge = document.getElementById('parallelHudBadge');
+        if (!badge) return;
+        const outMap = {};
+        c.connections.forEach(function (pair) { outMap[pair[0]] = (outMap[pair[0]] || 0) + 1; });
+        let branches = 1;
+        Object.keys(outMap).forEach(function (k) { if (outMap[k] > 1) branches += (outMap[k] - 1); });
+        badge.textContent = branches > 1 ? '⑂ ' + branches + ' RAMAS EN PARALELO' : '⑂ 1 RAMA ACTIVA';
+      }
+
+      function setLinkMode(active) {
+        linkModeActive = active;
+        linkSourceStarId = null;
+        const btn = document.getElementById('btnLinkMode');
+        if (btn) {
+          btn.classList.toggle('is-toggled', active);
+          btn.textContent = active ? '⑂ ELIGE 2 ESTRELLAS' : '⑂ ENLAZAR';
+        }
+        Object.keys(starDomNodes).forEach(function (id) {
+          starDomNodes[id].classList.remove('is-link-source');
+        });
+      }
+
+      function handleLinkSelection(targetId) {
+        const c = getActiveConstellation();
+        if (!linkSourceStarId) {
+          linkSourceStarId = targetId;
+          if (starDomNodes[targetId]) starDomNodes[targetId].classList.add('is-link-source');
+          showToast('ORIGEN FIJADO · PULSA DESTINO');
+          return;
+        }
+        if (linkSourceStarId === targetId) {
+          setLinkMode(false);
+          return;
+        }
+        createAutoSnapshot('Antes de modificar conexiones de rama');
+        pushUndo();
+        const idx = c.connections.findIndex(function (p) {
+          return (p[0] === linkSourceStarId && p[1] === targetId) || (p[0] === targetId && p[1] === linkSourceStarId);
+        });
+        if (idx >= 0) {
+          c.connections.splice(idx, 1);
+          showToast('CONEXIÓN ELIMINADA');
+        } else {
+          c.connections.push([linkSourceStarId, targetId]);
+          showToast('RAMAS CONECTADAS');
+        }
+        saveState();
+        setLinkMode(false);
+        updateParallelBadge();
+      }
+
+      function selectStar(starId, enterIfAlreadyCurrent) {
+        if (linkModeActive) {
+          handleLinkSelection(starId);
+          return;
+        }
+        const c = getActiveConstellation();
+        const star = c.stars.find(function (s) { return s.id === starId; });
+        if (!star) return;
+
+        const alreadyHere = (c.currentStarId === starId);
+        c.currentStarId = starId;
+        c.stars.forEach(function (s) {
+          if (s.id === starId) {
+            if (s.status !== 'completed') s.status = 'current';
+          } else if (s.status === 'current') {
+            s.status = 'pending';
+          }
+        });
+        saveState();
+        rebuildStarNodes();
+
+        if (alreadyHere && enterIfAlreadyCurrent) {
+          enterSolarSystem(starId);
+        } else {
+          showToast('RUMBO: ' + star.title.toUpperCase());
+        }
+      }
+
+      function rebuildStarNodes() {
+        const c = getActiveConstellation();
+        syncStarBodies();
+        starsContainer.innerHTML = '';
+        Object.keys(starDomNodes).forEach(function (k) { delete starDomNodes[k]; });
+
+        c.stars.forEach(function (star) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'star-node status-' + star.status + (star.id === c.currentStarId ? ' is-selected' : '');
+          btn.innerHTML =
+            '<span class="star-visual">' +
+              '<span class="star-corona"></span>' +
+              '<span class="star-spike-h"></span>' +
+              '<span class="star-spike-v"></span>' +
+              '<span class="star-reticle"></span>' +
+              '<span class="star-core"></span>' +
+            '</span>' +
+            '<span class="star-label-box">' +
+              '<span class="star-title-text">' + escapeHtml(star.title) + '</span>' +
+              '<span class="star-meta-text">' + computeStarProgress(star) + '%</span>' +
+            '</span>';
+
+          let downX = 0, downY = 0, startX = 0, startY = 0, dragged = false, pId = null;
+
+          btn.addEventListener('pointerdown', function (e) {
+            if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+            e.stopPropagation();
+            pId = e.pointerId;
+            try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+            downX = e.clientX;
+            downY = e.clientY;
+            dragged = false;
+            const b = starBodies[star.id];
+            if (b) { startX = b.x; startY = b.y; }
+          });
+
+          btn.addEventListener('pointermove', function (e) {
+            if (pId !== e.pointerId) return;
+            const dx = e.clientX - downX;
+            const dy = e.clientY - downY;
+            if (!dragged && Math.hypot(dx, dy) > 10) {
+              dragged = true;
+              pushUndo();
+              if (starBodies[star.id]) starBodies[star.id].dragging = true;
+            }
+            if (dragged && starBodies[star.id]) {
+              starBodies[star.id].x = startX + dx / camera.zoom;
+              starBodies[star.id].y = startY + dy / camera.zoom;
+              star.x = starBodies[star.id].x;
+              star.y = starBodies[star.id].y;
+            }
+          });
+
+          function onEnd(e) {
+            if (pId !== e.pointerId) return;
+            pId = null;
+            try { btn.releasePointerCapture(e.pointerId); } catch (err) {}
+            if (starBodies[star.id]) starBodies[star.id].dragging = false;
+            if (dragged) saveState();
+            else selectStar(star.id, true);
+          }
+
+          btn.addEventListener('pointerup', onEnd);
+          btn.addEventListener('pointercancel', onEnd);
+          btn.addEventListener('dblclick', function (e) {
+            e.stopPropagation();
+            if (!linkModeActive) enterSolarSystem(star.id);
+          });
+          btn.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!linkModeActive) enterSolarSystem(star.id);
+          });
+
+          starsContainer.appendChild(btn);
+          starDomNodes[star.id] = btn;
+        });
+
+        if (!craftPhysics.initialized) {
+          const curr = c.stars.find(function (s) { return s.id === c.currentStarId; }) || c.stars[0];
+          if (curr) {
+            craftPhysics.x = curr.x;
+            craftPhysics.y = curr.y;
+            craftPhysics.initialized = true;
+          }
+        }
+        updateParallelBadge();
+      }
+
+      /* Arrastre de cámara y zoom */
+      let panId = null, panStartX = 0, panStartY = 0, camStartX = 0, camStartY = 0;
+      constellationViewport.addEventListener('pointerdown', function (e) {
+        if (viewMode !== 'constellation') return;
+        if (e.target !== constellationViewport && e.target !== constellationStage) return;
+        panId = e.pointerId;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        camStartX = camera.targetX;
+        camStartY = camera.targetY;
+      });
+
+      constellationViewport.addEventListener('pointermove', function (e) {
+        if (panId === e.pointerId) {
+          camera.targetX = camStartX + (e.clientX - panStartX);
+          camera.targetY = camStartY + (e.clientY - panStartY);
+        }
+      });
+
+      function endPan(e) { if (panId === e.pointerId) panId = null; }
+      constellationViewport.addEventListener('pointerup', endPan);
+      constellationViewport.addEventListener('pointercancel', endPan);
+
+      constellationViewport.addEventListener('wheel', function (e) {
+        if (viewMode !== 'constellation') return;
+        e.preventDefault();
+        camera.targetZoom = Math.min(2.3, Math.max(0.45, camera.targetZoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+      }, { passive: false });
+
+      function centerCameraOnCurrent() {
+        const c = getActiveConstellation();
+        const curr = c.stars.find(function (s) { return s.id === c.currentStarId; }) || c.stars[0];
+        if (!curr) return;
+        const b = starBodies[curr.id] || curr;
+        camera.targetX = -b.x * camera.targetZoom;
+        camera.targetY = -b.y * camera.targetZoom;
+      }
+
+      /* =====================================================================
+         6. SISTEMA SOLAR KEPLERIANO Y ESTRELLA BINARIA (70% PROBABILIDAD)
+         ===================================================================== */
+      const solarLayer = document.getElementById('solarLayer');
+      const solarStage = document.getElementById('solarStage');
+      const solarOrbitsSvg = document.getElementById('solarOrbitsSvg');
+      const solarCentralStarBtn = document.getElementById('solarCentralStarBtn');
+      const solarCompanionStarBtn = document.getElementById('solarCompanionStarBtn');
+      const planetsOrbitContainer = document.getElementById('planetsOrbitContainer');
+      const solarPlanetChips = document.getElementById('solarPlanetChips');
+      const planetDomNodes = {};
+
+      const ORBIT_BASE = {
+        1: { a: 112, e: 0.24, omega: -0.36 },
+        2: { a: 186, e: 0.28, omega: 0.52 },
+        3: { a: 266, e: 0.33, omega: -0.22 }
+      };
+
+      let currentSystemIsBinary = false;
+      let binaryPhase = 0.5;
+
+      function getOrbitSpec(idx) {
+        const base = ORBIT_BASE[idx] || ORBIT_BASE[1];
+        const mult = (studioPrefs.eccentricityMult || 100) / 100;
+        return {
+          a: base.a,
+          e: Math.max(0.02, Math.min(0.55, base.e * mult)),
+          omega: base.omega
+        };
+      }
+
+      function computeKeplerPoint(orbitIdx, M) {
+        const spec = getOrbitSpec(orbitIdx);
+        const a = spec.a;
+        const e = spec.e;
+        const b = a * Math.sqrt(1 - e * e);
+
+        let E = M;
+        for (let i = 0; i < 5; i++) {
+          E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+        }
+
+        const xOrb = a * (Math.cos(E) - e);
+        const yOrb = b * Math.sin(E);
+        const cosW = Math.cos(spec.omega);
+        const sinW = Math.sin(spec.omega);
+
+        return {
+          x: xOrb * cosW - yOrb * sinW,
+          y: xOrb * sinW + yOrb * cosW,
+          r: a * (1 - e * Math.cos(E))
+        };
+      }
+
+      function renderEllipticalOrbitsSvg() {
+        let markup = '';
+        [1, 2, 3].forEach(function (idx) {
+          const spec = getOrbitSpec(idx);
+          const a = spec.a;
+          const e = spec.e;
+          const b = a * Math.sqrt(1 - e * e);
+          const focusOffset = a * e;
+          const deg = (spec.omega * 180) / Math.PI;
+          const alpha = idx === 1 ? '0.28' : (idx === 2 ? '0.21' : '0.15');
+
+          markup +=
+            '<g transform="rotate(' + deg.toFixed(2) + ')">' +
+              '<ellipse cx="' + (-focusOffset).toFixed(2) + '" cy="0" rx="' + a.toFixed(2) + '" ry="' + b.toFixed(2) + '" ' +
+              'fill="none" stroke="rgba(255,255,255,' + alpha + ')" stroke-width="1" ' +
+              (idx === 2 ? 'stroke-dasharray="4 5" ' : '') + '/>' +
+            '</g>';
+        });
+        solarOrbitsSvg.innerHTML = markup;
+      }
+
+      function buildPlanetSvg(archetype, lightDeg) {
+        const gid = uid('pg');
+        let extra = '';
+        if (archetype === 'ringed') {
+          extra = '<ellipse cx="18" cy="18" rx="16.5" ry="5.2" transform="rotate(-24 18 18)" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="1.3" />';
+        } else if (archetype === 'atmospheric') {
+          extra = '<circle cx="18" cy="18" r="11.5" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.1" stroke-dasharray="3 2" />';
+        } else if (archetype === 'binary') {
+          extra = '<circle cx="31" cy="9" r="2.1" fill="#ffffff" /><circle cx="6" cy="27" r="1.4" fill="rgba(255,255,255,0.75)" />';
+        } else if (archetype === 'crystalline') {
+          extra = '<polygon points="18,6 28,18 18,30 8,18" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="0.9" />';
+        }
+
+        return (
+          '<svg width="36" height="36" viewBox="0 0 36 36">' +
+            '<defs>' +
+              '<linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="0%" gradientTransform="rotate(' + lightDeg + ', 0.5, 0.5)">' +
+                '<stop offset="0%" stop-color="#ffffff" />' +
+                '<stop offset="50%" stop-color="#8b94a4" />' +
+                '<stop offset="100%" stop-color="#0b0e14" />' +
+              '</linearGradient>' +
+            '</defs>' +
+            '<circle cx="18" cy="18" r="9.2" fill="url(#' + gid + ')" stroke="rgba(255,255,255,0.65)" stroke-width="0.9" />' +
+            extra +
+          '</svg>'
+        );
+      }
+
+      function getCurrentSolarStar() {
+        const c = getActiveConstellation();
+        return c.stars.find(function (s) { return s.id === solarStarId; }) || null;
+      }
+
+      function enterSolarSystem(starId) {
+        const c = getActiveConstellation();
+        const star = c.stars.find(function (s) { return s.id === starId; });
+        if (!star) return;
+
+        c.currentStarId = star.id;
+        c.stars.forEach(function (s) {
+          if (s.id === star.id && s.status !== 'completed') s.status = 'current';
+          else if (s.status === 'current' && s.id !== star.id) s.status = 'pending';
+        });
+        saveState();
+
+        solarStarId = star.id;
+        viewMode = 'solar';
+        activePlanetId = null;
+        orbitSlowFactor = 1;
+        warpSpeedBoost = 1.5;
+
+        currentSystemIsBinary = Math.random() < ((studioPrefs.binaryProbability !== undefined ? studioPrefs.binaryProbability : 70) / 100);
+        if (currentSystemIsBinary) {
+          solarCompanionStarBtn.classList.add('is-active');
+        } else {
+          solarCompanionStarBtn.classList.remove('is-active');
+          solarCentralStarBtn.style.transform = 'translate3d(0px, 0px, 0)';
+        }
+
+        constellationViewport.classList.add('is-hidden');
+        document.getElementById('constellationHudBottom').style.display = 'none';
+        document.getElementById('btnBackConstellation').style.display = 'inline-block';
+
+        renderSolarSystem(star);
+        solarLayer.classList.add('is-visible');
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { solarLayer.classList.add('is-entered'); });
+        });
+      }
+
+      function closeSolarSystem() {
+        if (activePlanetId) closePlanetModal();
+        viewMode = 'constellation';
+        solarStarId = null;
+        warpSpeedBoost = 1.0;
+
+        solarLayer.classList.remove('is-entered');
+        setTimeout(function () {
+          if (viewMode === 'constellation') solarLayer.classList.remove('is-visible');
+        }, 460);
+
+        constellationViewport.classList.remove('is-hidden');
+        document.getElementById('constellationHudBottom').style.display = 'flex';
+        document.getElementById('btnBackConstellation').style.display = 'none';
+        rebuildStarNodes();
+      }
+
+      function renderSolarSystem(star) {
+        document.getElementById('solarCentralLabel').textContent =
+          currentSystemIsBinary ? star.title + ' · SISTEMA DOBLE' : star.title;
+        renderEllipticalOrbitsSvg();
+
+        planetsOrbitContainer.innerHTML = '';
+        solarPlanetChips.innerHTML = '';
+        Object.keys(planetDomNodes).forEach(function (k) { delete planetDomNodes[k]; });
+
+        (star.planets || []).forEach(function (pl) {
+          if (!Array.isArray(pl.widgets) || pl.widgets.length === 0) {
+            pl.widgets = [createWidget('nota_md')];
+          }
+
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = 'planet-node' + (pl.id === activePlanetId ? ' is-active' : '');
+          pBtn.innerHTML =
+            '<span class="planet-svg-wrap">' + buildPlanetSvg(pl.archetype || 'telluric', 0) + '</span>' +
+            '<span class="planet-label">' + escapeHtml(pl.name) + '</span>';
+
+          pBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            openPlanetModal(pl.id);
+          });
+
+          planetsOrbitContainer.appendChild(pBtn);
+          planetDomNodes[pl.id] = pBtn;
+
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'brutal-pill' + (pl.id === activePlanetId ? ' primary' : '');
+          chip.textContent = pl.name;
+          chip.addEventListener('click', function () { openPlanetModal(pl.id); });
+          solarPlanetChips.appendChild(chip);
+        });
+      }
+
+      /* =====================================================================
+         7. EDITOR DE PLANETA, WIDGETS ARRASTRABLES Y SEGUNDO CEREBRO OBSIDIAN
+         ===================================================================== */
+      const planetModal = document.getElementById('planetModal');
+      const planetWidgetsList = document.getElementById('planetWidgetsList');
+      const widgetTrashZone = document.getElementById('widgetTrashZone');
+      let draggedWidgetIdx = null;
+      let touchDragIdx = null;
+      let touchClone = null;
+
+      const WIDGET_NAMES = {
+        nota_md: 'NOTA MARKDOWN // SEGUNDO CEREBRO',
+        checklist: 'CHECKLIST // TAREAS',
+        metrica: 'MÉTRICA // PROGRESO',
+        si_entonces: 'INTENCIÓN SI → ENTONCES',
+        woop: 'CONTRASTE MENTAL WOOP',
+        bitacora: 'BITÁCORA DE SESIONES'
+      };
+
+      function getActivePlanet() {
+        const star = getCurrentSolarStar();
+        if (!star || !activePlanetId) return null;
+        return (star.planets || []).find(function (p) { return p.id === activePlanetId; }) || null;
+      }
+
+      function openPlanetModal(planetId) {
+        const star = getCurrentSolarStar();
+        if (!star) return;
+        const pl = (star.planets || []).find(function (p) { return p.id === planetId; });
+        if (!pl) return;
+
+        activePlanetId = pl.id;
+        orbitSlowFactor = 0.16;
+        solarStage.classList.add('is-focused');
+
+        document.getElementById('planetModalKicker').textContent =
+          'ÓRBITA ELÍPTICA ' + pl.orbit + ' · ' + String(pl.archetype || 'telúrico').toUpperCase();
+        document.getElementById('planetTitleInput').value = pl.name;
+        document.getElementById('planetArchetypeSelect').value = pl.archetype || 'telluric';
+        document.getElementById('planetOrbitSelect').value = String(pl.orbit || 1);
+
+        renderPlanetWidgets();
+        openModalAnimated(planetModal);
+        renderSolarSystem(star);
+      }
+
+      function closePlanetModal() {
+        activePlanetId = null;
+        orbitSlowFactor = 1;
+        solarStage.classList.remove('is-focused');
+        closeModalAnimated(planetModal);
+        const star = getCurrentSolarStar();
+        if (star) renderSolarSystem(star);
+      }
+
+      function renderMarkdown(raw) {
+        return String(raw || '').split('\n').map(function (line) {
+          let html = escapeHtml(line);
+          html = html.replace(/\[\[([^\]]+)\]\]/g, function (_, target) {
+            return '<button type="button" class="md-wikilink" data-wikilink="' + escapeHtml(target.trim()) + '">↗ ' + escapeHtml(target.trim()) + '</button>';
+          });
+          html = html.replace(/(^|\s)(#[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]+)/g, function (_, sp, tag) {
+            return sp + '<span class="md-tag">' + tag + '</span>';
+          });
+          if (/^#\s+/.test(html)) {
+            return '<div style="font-weight:700; font-size:13.5px; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:2px;">' + html.replace(/^#\s+/, '') + '</div>';
+          }
+          if (/^-\s+\[(x|X|\s)\]\s+/.test(html)) {
+            const done = /^-\s+\[(x|X)\]/.test(html);
+            const txt = html.replace(/^-\s+\[(x|X|\s)\]\s+/, '');
+            return '<div style="font-family:var(--font-mono); font-size:11px; opacity:' + (done ? '0.58' : '1') + ';">' +
+              (done ? '[✓] <s>' + txt + '</s>' : '[ ] ' + txt) + '</div>';
+          }
+          return '<div>' + (html || '&nbsp;') + '</div>';
+        }).join('');
+      }
+
+      function navigateWikilink(title) {
+        const c = getActiveConstellation();
+        let target = c.stars.find(function (s) { return s.title.toLowerCase() === title.toLowerCase(); });
+        if (!target) {
+          pushUndo();
+          const curr = getCurrentSolarStar() || c.stars[0];
+          target = {
+            id: uid('st'),
+            title: title,
+            status: 'pending',
+            progress: 0,
+            deadline: '',
+            tags: [],
+            x: (curr ? curr.x : 0) + 125,
+            y: (curr ? curr.y : 0) - 140,
+            planets: createDefaultPlanets()
+          };
+          c.stars.push(target);
+          if (curr) c.connections.push([curr.id, target.id]);
+          saveState();
+          showToast('ESTRELLA CREADA: ' + title.toUpperCase());
+        }
+        closePlanetModal();
+        enterSolarSystem(target.id);
+      }
+
+      function renderPlanetWidgets() {
+        const pl = getActivePlanet();
+        if (!pl) return;
+        const widgets = pl.widgets;
+        planetWidgetsList.innerHTML = '';
+
+        widgets.forEach(function (w, idx) {
+          const card = document.createElement('div');
+          card.className = 'widget-card';
+
+          const header = document.createElement('div');
+          header.className = 'widget-card-header';
+
+          const handle = document.createElement('div');
+          handle.className = 'widget-drag-handle';
+          handle.draggable = true;
+          handle.innerHTML = '<span>⋮⋮</span><span>' + (WIDGET_NAMES[w.type] || w.type) + '</span>';
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'widget-del-btn';
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', function () {
+            createAutoSnapshot('Antes de eliminar widget');
+            pushUndo();
+            widgets.splice(idx, 1);
+            saveState();
+            renderPlanetWidgets();
+            showToast('WIDGET ELIMINADO');
+          });
+
+          header.appendChild(handle);
+          header.appendChild(delBtn);
+          card.appendChild(header);
+
+          const body = document.createElement('div');
+          body.className = 'widget-card-body';
+
+          if (w.type === 'nota_md') {
+            const ta = document.createElement('textarea');
+            ta.className = 'brutal-textarea';
+            ta.value = w.data.markdown || '';
+            const preview = document.createElement('div');
+            preview.className = 'md-preview-box';
+            preview.innerHTML = renderMarkdown(ta.value);
+
+            ta.addEventListener('input', function () {
+              w.data.markdown = ta.value;
+              preview.innerHTML = renderMarkdown(ta.value);
+              saveState();
+            });
+            preview.addEventListener('click', function (e) {
+              const btn = e.target.closest('[data-wikilink]');
+              if (btn) navigateWikilink(btn.dataset.wikilink);
+            });
+
+            body.appendChild(ta);
+            body.appendChild(preview);
+          } else if (w.type === 'checklist') {
+            (w.data.items || []).forEach(function (it, iIdx) {
+              const row = document.createElement('div');
+              row.className = 'checklist-row' + (it.done ? ' is-done' : '');
+              const cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.checked = !!it.done;
+              cb.addEventListener('change', function () {
+                it.done = cb.checked;
+                saveState();
+                renderPlanetWidgets();
+                rebuildStarNodes();
+              });
+              const sp = document.createElement('span');
+              sp.style.flex = '1';
+              sp.textContent = it.text;
+              const rm = document.createElement('button');
+              rm.type = 'button';
+              rm.className = 'widget-del-btn';
+              rm.textContent = '−';
+              rm.addEventListener('click', function () {
+                w.data.items.splice(iIdx, 1);
+                saveState();
+                renderPlanetWidgets();
+                rebuildStarNodes();
+              });
+              row.appendChild(cb);
+              row.appendChild(sp);
+              row.appendChild(rm);
+              body.appendChild(row);
+            });
+
+            const addRow = document.createElement('div');
+            addRow.style.display = 'flex';
+            addRow.style.gap = '6px';
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'brutal-input';
+            inp.placeholder = 'Nueva tarea...';
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'brutal-btn';
+            addBtn.textContent = '+';
+            function addTask() {
+              const v = inp.value.trim();
+              if (!v) return;
+              w.data.items = w.data.items || [];
+              w.data.items.push({ id: uid('chk'), text: v, done: false });
+              saveState();
+              renderPlanetWidgets();
+              rebuildStarNodes();
+            }
+            addBtn.addEventListener('click', addTask);
+            inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTask(); } });
+            addRow.appendChild(inp);
+            addRow.appendChild(addBtn);
+            body.appendChild(addRow);
+          } else if (w.type === 'metrica') {
+            const grid = document.createElement('div');
+            grid.style.display = 'grid';
+            grid.style.gridTemplateColumns = '2fr 1fr 1fr';
+            grid.style.gap = '6px';
+            const lInp = document.createElement('input');
+            lInp.className = 'brutal-input';
+            lInp.value = w.data.label || '';
+            const cInp = document.createElement('input');
+            cInp.type = 'number';
+            cInp.className = 'brutal-input';
+            cInp.value = w.data.current || 0;
+            const tInp = document.createElement('input');
+            tInp.type = 'number';
+            tInp.className = 'brutal-input';
+            tInp.value = w.data.target || 100;
+
+            const bar = document.createElement('div');
+            bar.style.height = '6px';
+            bar.style.borderRadius = '99px';
+            bar.style.background = 'rgba(0,0,0,0.4)';
+            bar.style.overflow = 'hidden';
+            const fill = document.createElement('div');
+            fill.style.height = '100%';
+            fill.style.background = 'var(--accent-color)';
+            fill.style.width = Math.min(100, Math.round(((w.data.current || 0) / (w.data.target || 1)) * 100)) + '%';
+            bar.appendChild(fill);
+
+            function syncM() {
+              w.data.label = lInp.value;
+              w.data.current = Number(cInp.value || 0);
+              w.data.target = Math.max(1, Number(tInp.value || 1));
+              fill.style.width = Math.min(100, Math.max(0, Math.round((w.data.current / w.data.target) * 100))) + '%';
+              saveState();
+            }
+            lInp.addEventListener('input', syncM);
+            cInp.addEventListener('input', syncM);
+            tInp.addEventListener('input', syncM);
+
+            grid.appendChild(lInp);
+            grid.appendChild(cInp);
+            grid.appendChild(tInp);
+            body.appendChild(grid);
+            body.appendChild(bar);
+          } else if (w.type === 'si_entonces') {
+            const i1 = document.createElement('input');
+            i1.className = 'brutal-input';
+            i1.placeholder = 'SI (Disparador)...';
+            i1.value = w.data.trigger || '';
+            const i2 = document.createElement('input');
+            i2.className = 'brutal-input';
+            i2.placeholder = 'ENTONCES (Acción)...';
+            i2.value = w.data.action || '';
+            i1.addEventListener('input', function () { w.data.trigger = i1.value; saveState(); });
+            i2.addEventListener('input', function () { w.data.action = i2.value; saveState(); });
+            body.appendChild(i1);
+            body.appendChild(i2);
+          } else if (w.type === 'woop') {
+            ['wish', 'outcome', 'obstacle', 'plan'].forEach(function (k) {
+              const inp = document.createElement('input');
+              inp.className = 'brutal-input';
+              inp.placeholder = k.toUpperCase();
+              inp.value = w.data[k] || '';
+              inp.addEventListener('input', function () { w.data[k] = inp.value; saveState(); });
+              body.appendChild(inp);
+            });
+          } else if (w.type === 'bitacora') {
+            (w.data.entries || []).forEach(function (ent) {
+              const div = document.createElement('div');
+              div.style.fontFamily = 'var(--font-mono)';
+              div.style.fontSize = '10.5px';
+              div.style.color = 'var(--text-muted)';
+              div.textContent = '[' + ent.date + '] ' + ent.text;
+              body.appendChild(div);
+            });
+            const row = document.createElement('div');
+            row.style.display = 'flex';
+            row.style.gap = '6px';
+            const inp = document.createElement('input');
+            inp.className = 'brutal-input';
+            inp.placeholder = 'Registrar avance...';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'brutal-btn';
+            btn.textContent = '+';
+            btn.addEventListener('click', function () {
+              if (!inp.value.trim()) return;
+              w.data.entries = w.data.entries || [];
+              w.data.entries.unshift({ id: uid('log'), date: new Date().toISOString().slice(0, 10), text: inp.value.trim() });
+              saveState();
+              renderPlanetWidgets();
+            });
+            row.appendChild(inp);
+            row.appendChild(btn);
+            body.appendChild(row);
+          }
+
+          /* Drag & Drop de Widgets (Ratón y Táctil) */
+          handle.addEventListener('dragstart', function () {
+            draggedWidgetIdx = idx;
+            card.classList.add('is-dragging');
+            widgetTrashZone.classList.add('is-visible');
+          });
+          handle.addEventListener('dragend', function () {
+            draggedWidgetIdx = null;
+            card.classList.remove('is-dragging');
+            widgetTrashZone.classList.remove('is-visible', 'is-hot');
+            document.querySelectorAll('.widget-card').forEach(function (c) { c.classList.remove('is-drop-target'); });
+          });
+          card.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            if (draggedWidgetIdx !== null && draggedWidgetIdx !== idx) card.classList.add('is-drop-target');
+          });
+          card.addEventListener('dragleave', function () { card.classList.remove('is-drop-target'); });
+          card.addEventListener('drop', function (e) {
+            e.preventDefault();
+            card.classList.remove('is-drop-target');
+            if (draggedWidgetIdx === null || draggedWidgetIdx === idx) return;
+            pushUndo();
+            const moved = widgets.splice(draggedWidgetIdx, 1)[0];
+            widgets.splice(idx, 0, moved);
+            draggedWidgetIdx = null;
+            widgetTrashZone.classList.remove('is-visible', 'is-hot');
+            saveState();
+            renderPlanetWidgets();
+          });
+
+          handle.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 1) return;
+            e.preventDefault();
+            touchDragIdx = idx;
+            card.classList.add('is-dragging');
+            widgetTrashZone.classList.add('is-visible');
+            const rect = card.getBoundingClientRect();
+            touchClone = card.cloneNode(true);
+            touchClone.style.position = 'fixed';
+            touchClone.style.left = rect.left + 'px';
+            touchClone.style.top = rect.top + 'px';
+            touchClone.style.width = rect.width + 'px';
+            touchClone.style.zIndex = '99';
+            touchClone.style.opacity = '0.85';
+            touchClone.style.pointerEvents = 'none';
+            document.body.appendChild(touchClone);
+          }, { passive: false });
+
+          handle.addEventListener('touchmove', function (e) {
+            if (touchDragIdx === null || !touchClone) return;
+            e.preventDefault();
+            const t = e.touches[0];
+            touchClone.style.top = (t.clientY - 20) + 'px';
+            const tr = widgetTrashZone.getBoundingClientRect();
+            const over = t.clientX >= tr.left && t.clientX <= tr.right && t.clientY >= tr.top && t.clientY <= tr.bottom;
+            widgetTrashZone.classList.toggle('is-hot', over);
+          }, { passive: false });
+
+          handle.addEventListener('touchend', function (e) {
+            if (touchDragIdx === null) return;
+            const t = e.changedTouches[0];
+            if (touchClone && touchClone.parentNode) touchClone.parentNode.removeChild(touchClone);
+            touchClone = null;
+            card.classList.remove('is-dragging');
+            const tr = widgetTrashZone.getBoundingClientRect();
+            const inTrash = t.clientX >= tr.left && t.clientX <= tr.right && t.clientY >= tr.top && t.clientY <= tr.bottom;
+            widgetTrashZone.classList.remove('is-visible', 'is-hot');
+
+            if (inTrash) {
+              createAutoSnapshot('Antes de eliminar widget');
+              pushUndo();
+              widgets.splice(touchDragIdx, 1);
+              touchDragIdx = null;
+              saveState();
+              renderPlanetWidgets();
+              showToast('WIDGET ELIMINADO');
+              return;
+            }
+
+            let targetIdx = touchDragIdx;
+            Array.from(planetWidgetsList.querySelectorAll('.widget-card')).forEach(function (el, cIdx) {
+              const r = el.getBoundingClientRect();
+              if (t.clientY >= r.top && t.clientY <= r.bottom) targetIdx = cIdx;
+            });
+
+            if (targetIdx !== touchDragIdx) {
+              pushUndo();
+              const moved = widgets.splice(touchDragIdx, 1)[0];
+              widgets.splice(targetIdx, 0, moved);
+              saveState();
+              renderPlanetWidgets();
+            }
+            touchDragIdx = null;
+          });
+
+          card.appendChild(body);
+          planetWidgetsList.appendChild(card);
+        });
+      }
+
+      widgetTrashZone.addEventListener('dragover', function (e) { e.preventDefault(); widgetTrashZone.classList.add('is-hot'); });
+      widgetTrashZone.addEventListener('dragleave', function () { widgetTrashZone.classList.remove('is-hot'); });
+      widgetTrashZone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        widgetTrashZone.classList.remove('is-visible', 'is-hot');
+        const pl = getActivePlanet();
+        if (!pl || draggedWidgetIdx === null) return;
+        createAutoSnapshot('Antes de eliminar widget');
+        pushUndo();
+        pl.widgets.splice(draggedWidgetIdx, 1);
+        draggedWidgetIdx = null;
+        saveState();
+        renderPlanetWidgets();
+        showToast('WIDGET ELIMINADO');
+      });
+
+      /* =====================================================================
+         8. BUCLE PRINCIPAL DE ANIMACIÓN (60 FPS)
+         ===================================================================== */
+      let lastTime = performance.now();
+
+      function tick(now) {
+        const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        const timeSec = now * 0.001;
+
+        renderGalaxyBackdrop(timeSec, dt);
+
+        if (warpSpeedBoost > 0.01) warpSpeedBoost *= Math.exp(-3.4 * dt);
+        else warpSpeedBoost = 0;
+
+        const c = getActiveConstellation();
+
+        if (viewMode === 'constellation') {
+          const ease = 1 - Math.exp(-10 * dt);
+          camera.x += (camera.targetX - camera.x) * ease;
+          camera.y += (camera.targetY - camera.y) * ease;
+          camera.zoom += (camera.targetZoom - camera.zoom) * ease;
+
+          constellationStage.style.transform =
+            'translate3d(' + (viewportW * 0.5 + camera.x).toFixed(2) + 'px, ' +
+            (viewportH * 0.5 + camera.y).toFixed(2) + 'px, 0) scale(' + camera.zoom.toFixed(4) + ')';
+
+          c.stars.forEach(function (st) {
+            const b = starBodies[st.id];
+            const el = starDomNodes[st.id];
+            if (b && el) el.style.transform = 'translate3d(' + b.x.toFixed(2) + 'px, ' + b.y.toFixed(2) + 'px, 0)';
+          });
+
+          bgCtx.save();
+          c.connections.forEach(function (pair) {
+            const bA = starBodies[pair[0]];
+            const bB = starBodies[pair[1]];
+            if (!bA || !bB) return;
+            const sA = c.stars.find(function (s) { return s.id === pair[0]; });
+            const sB = c.stars.find(function (s) { return s.id === pair[1]; });
+            const active = (sA && sA.status === 'completed') && ((sB && sB.status === 'completed') || (sB && sB.id === c.currentStarId));
+
+            const pA = worldToScreen(bA.x, bA.y);
+            const pB = worldToScreen(bB.x, bB.y);
+            bgCtx.strokeStyle = active ? 'rgba(255, 255, 255, 0.52)' : 'rgba(255, 255, 255, 0.20)';
+            bgCtx.lineWidth = active ? 1.4 : 0.95;
+            bgCtx.beginPath();
+            bgCtx.moveTo(pA.x, pA.y);
+            bgCtx.lineTo(pB.x, pB.y);
+            bgCtx.stroke();
+          });
+
+          const curr = c.stars.find(function (s) { return s.id === c.currentStarId; }) || c.stars[0];
+          if (curr && starBodies[curr.id]) {
+            const cb = starBodies[curr.id];
+            const next = getNextStar(c, curr.id);
+            const nb = next ? starBodies[next.id] : null;
+
+            let desiredAngle = -Math.PI / 2;
+            let tx = cb.x;
+            let ty = cb.y - 24;
+
+            if (nb) {
+              const dx = nb.x - cb.x;
+              const dy = nb.y - cb.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              desiredAngle = Math.atan2(dy, dx);
+              tx = cb.x + (dx / dist) * 24;
+              ty = cb.y + (dy / dist) * 24;
+            }
+
+            const diffX = tx - craftPhysics.x;
+            const diffY = ty - craftPhysics.y;
+            const distTarget = Math.hypot(diffX, diffY);
+            const maxSpeed = Number(studioPrefs.shipCruiseSpeed || 65);
+
+            if (distTarget > 0.5) {
+              const spd = Math.min(maxSpeed, distTarget * 1.45);
+              const blend = 1 - Math.exp(-3.2 * dt);
+              craftPhysics.vx += ((diffX / distTarget) * spd - craftPhysics.vx) * blend;
+              craftPhysics.vy += ((diffY / distTarget) * spd - craftPhysics.vy) * blend;
+              if (distTarget > 12) desiredAngle = Math.atan2(craftPhysics.vy, craftPhysics.vx);
+            } else {
+              craftPhysics.vx *= Math.exp(-5 * dt);
+              craftPhysics.vy *= Math.exp(-5 * dt);
+            }
+
+            craftPhysics.x += craftPhysics.vx * dt;
+            craftPhysics.y += craftPhysics.vy * dt;
+
+            const aDiff = normalizeRad(desiredAngle - craftPhysics.angle);
+            craftPhysics.angle = normalizeRad(craftPhysics.angle + aDiff * (1 - Math.exp(-4.5 * dt)));
+
+            const maxTrail = Number(studioPrefs.trailMaxLength || 36);
+            if (maxTrail > 0 && (Math.hypot(craftPhysics.vx, craftPhysics.vy) > 6 || distTarget > 8)) {
+              ionTrail.push({ x: craftPhysics.x, y: craftPhysics.y, alpha: 0.75 });
+              while (ionTrail.length > maxTrail) ionTrail.shift();
+            }
+
+            for (let i = ionTrail.length - 1; i >= 0; i--) {
+              ionTrail[i].alpha -= dt * 0.9;
+              if (ionTrail[i].alpha <= 0) {
+                ionTrail.splice(i, 1);
+              } else {
+                const pt = worldToScreen(ionTrail[i].x, ionTrail[i].y);
+                bgCtx.fillStyle = 'rgba(255, 255, 255, ' + (ionTrail[i].alpha * 0.45).toFixed(2) + ')';
+                bgCtx.beginPath();
+                bgCtx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
+                bgCtx.fill();
+              }
+            }
+
+            const deg = (craftPhysics.angle * 180) / Math.PI;
+            deltaCraftNode.style.transform =
+              'translate3d(' + craftPhysics.x.toFixed(2) + 'px, ' + craftPhysics.y.toFixed(2) + 'px, 0) rotate(' + deg.toFixed(2) + 'deg)';
+          }
+          bgCtx.restore();
+        } else if (viewMode === 'solar' && solarStarId) {
+          const star = getCurrentSolarStar();
+          const orbitSpeedMult = (studioPrefs.orbitSpeedMult || 100) / 100;
+
+          if (currentSystemIsBinary) {
+            binaryPhase += dt * 0.55 * orbitSlowFactor * orbitSpeedMult;
+            solarCentralStarBtn.style.transform =
+              'translate3d(' + (Math.cos(binaryPhase) * 16).toFixed(2) + 'px, ' + (Math.sin(binaryPhase) * 16).toFixed(2) + 'px, 0)';
+            solarCompanionStarBtn.style.transform =
+              'translate3d(' + (Math.cos(binaryPhase + Math.PI) * 22).toFixed(2) + 'px, ' + (Math.sin(binaryPhase + Math.PI) * 22).toFixed(2) + 'px, 0)';
+          }
+
+          if (star && Array.isArray(star.planets)) {
+            star.planets.forEach(function (pl) {
+              const orbitIdx = pl.orbit || 1;
+              const spec = getOrbitSpec(orbitIdx);
+              if (!orbitsPaused) {
+                const p0 = computeKeplerPoint(orbitIdx, pl.angle || 0);
+                const keplerSpeed = Math.pow(spec.a / Math.max(40, p0.r), 1.5);
+                pl.angle = (pl.angle || 0) + (pl.speed || 0.18) * keplerSpeed * orbitSlowFactor * orbitSpeedMult * dt;
+              }
+              const pt = computeKeplerPoint(orbitIdx, pl.angle || 0);
+              const el = planetDomNodes[pl.id];
+              if (el) {
+                el.style.transform = 'translate3d(' + pt.x.toFixed(2) + 'px, ' + pt.y.toFixed(2) + 'px, 0)';
+                const lightDeg = Math.round((Math.atan2(-pt.y, -pt.x) * 180) / Math.PI);
+                const wrap = el.querySelector('.planet-svg-wrap');
+                if (wrap && (!el.dataset.lastLight || Math.abs(Number(el.dataset.lastLight) - lightDeg) >= 6)) {
+                  el.dataset.lastLight = String(lightDeg);
+                  wrap.innerHTML = buildPlanetSvg(pl.archetype || 'telluric', lightDeg);
+                }
+              }
+            });
+          }
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      /* =====================================================================
+         9. EVENTOS DE HUD, PERSONALIZACIÓN POR PESTAÑAS Y MODALES
+         ===================================================================== */
+      function updateConstellationSelector() {
+        const sel = document.getElementById('constellationSelect');
+        sel.innerHTML = '';
+        appState.constellations.forEach(function (c) {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.name;
+          if (c.id === appState.activeConstellationId) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+
+      document.getElementById('constellationSelect').addEventListener('change', function (e) {
+        if (viewMode === 'solar') closeSolarSystem();
+        setLinkMode(false);
+        appState.activeConstellationId = e.target.value;
+        saveState();
+        craftPhysics.initialized = false;
+        ionTrail.length = 0;
+        rebuildStarNodes();
+        centerCameraOnCurrent();
+      });
+
+      document.getElementById('btnNewConstellation').addEventListener('click', function () {
+        pushUndo();
+        const s1 = uid('st');
+        const nc = {
+          id: uid('const'),
+          name: 'MAPA ' + (appState.constellations.length + 1),
+          currentStarId: s1,
+          stars: [{ id: s1, title: 'Punto inicial', status: 'current', progress: 0, deadline: '', tags: [], x: 0, y: 120, planets: createDefaultPlanets() }],
+          connections: []
+        };
+        appState.constellations.push(nc);
+        appState.activeConstellationId = nc.id;
+        saveState();
+        updateConstellationSelector();
+        craftPhysics.initialized = false;
+        rebuildStarNodes();
+        centerCameraOnCurrent();
+        showToast('NUEVA CONSTELACIÓN CREADA');
+      });
+
+      document.getElementById('btnBackConstellation').addEventListener('click', closeSolarSystem);
+      document.getElementById('btnEnterStar').addEventListener('click', function () {
+        const c = getActiveConstellation();
+        if (c.currentStarId) enterSolarSystem(c.currentStarId);
+      });
+
+      function addSequentialStar() {
+        pushUndo();
+        const c = getActiveConstellation();
+        const curr = c.stars.find(function (s) { return s.id === c.currentStarId; }) || c.stars[c.stars.length - 1];
+        const b = curr ? (starBodies[curr.id] || curr) : { x: 0, y: 120 };
+        const ns = {
+          id: uid('st'),
+          title: 'Objetivo ' + (c.stars.length + 1),
+          status: 'pending',
+          progress: 0,
+          deadline: '',
+          tags: [],
+          x: b.x + (Math.random() * 40 - 20),
+          y: b.y - 140,
+          planets: createDefaultPlanets()
+        };
+        c.stars.push(ns);
+        if (curr) c.connections.push([curr.id, ns.id]);
+        saveState();
+        rebuildStarNodes();
+        showToast('ESTRELLA AÑADIDA');
+      }
+
+      function addParallelBranchStar() {
+        pushUndo();
+        const c = getActiveConstellation();
+        const anchor = c.stars.find(function (s) { return s.id === c.currentStarId; }) || c.stars[0];
+        if (!anchor) return;
+        const b = starBodies[anchor.id] || anchor;
+        const siblings = c.connections.filter(function (p) { return p[0] === anchor.id; });
+        const side = siblings.length % 2 === 0 ? 1 : -1;
+        const step = Math.ceil((siblings.length + 1) / 2);
+
+        const bs = {
+          id: uid('st'),
+          title: 'Rama paralela ' + (c.stars.length + 1),
+          status: 'pending',
+          progress: 0,
+          deadline: '',
+          tags: [],
+          x: b.x + side * step * 135,
+          y: b.y - 140,
+          planets: createDefaultPlanets()
+        };
+        c.stars.push(bs);
+        c.connections.push([anchor.id, bs.id]);
+        saveState();
+        rebuildStarNodes();
+        showToast('RAMIFICACIÓN EN PARALELO AÑADIDA');
+      }
+
+      function advanceCraft() {
+        const c = getActiveConstellation();
+        const curr = c.stars.find(function (s) { return s.id === c.currentStarId; });
+        if (!curr) return;
+        pushUndo();
+        curr.status = 'completed';
+        curr.progress = 100;
+        const next = getNextStar(c, curr.id);
+        if (next) {
+          c.currentStarId = next.id;
+          if (next.status !== 'completed') next.status = 'current';
+        }
+        saveState();
+        rebuildStarNodes();
+        centerCameraOnCurrent();
+        showToast(next ? 'NAVE ASCENDIDA' : 'TRAYECTORIA COMPLETADA');
+      }
+
+      document.getElementById('btnAddStar').addEventListener('click', addSequentialStar);
+      document.getElementById('btnBranchStar').addEventListener('click', addParallelBranchStar);
+      document.getElementById('btnLinkMode').addEventListener('click', function () { setLinkMode(!linkModeActive); });
+      document.getElementById('btnAdvanceStar').addEventListener('click', advanceCraft);
+      document.getElementById('btnCenterCam').addEventListener('click', centerCameraOnCurrent);
+
+      /* Estudio de Personalización */
+      const studioModal = document.getElementById('studioModal');
+      document.querySelectorAll('.studio-tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.studio-tab-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+          document.querySelectorAll('.studio-tab-pane').forEach(function (p) { p.classList.toggle('is-active', p.id === btn.dataset.stab); });
+        });
+      });
+
+      function renderNebulaListUi() {
+        const box = document.getElementById('nebulaListContainer');
+        const list = galaxyConfig.nebulas || [];
+        document.getElementById('nebulaCountLabel').textContent = String(list.length);
+        box.innerHTML = '';
+
+        list.forEach(function (neb, idx) {
+          const row = document.createElement('div');
+          row.style.border = '1px solid var(--border-hair)';
+          row.style.borderRadius = '8px';
+          row.style.padding = '7px 9px';
+          row.style.display = 'grid';
+          row.style.gridTemplateColumns = 'auto 1fr 1fr 1fr';
+          row.style.alignItems = 'center';
+          row.style.gap = '8px';
+
+          const lbl = document.createElement('span');
+          lbl.className = 'brutal-kicker';
+          lbl.textContent = 'NUBE #' + (idx + 1);
+
+          function slider(min, max, val, onChg) {
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = String(min);
+            inp.max = String(max);
+            inp.value = String(val);
+            inp.style.accentColor = 'var(--accent-color)';
+            inp.addEventListener('input', function () { onChg(Number(inp.value)); saveGalaxyConfig(); });
+            return inp;
+          }
+
+          row.appendChild(lbl);
+          row.appendChild(slider(10, 90, Math.round(neb.x * 100), function (v) { neb.x = v / 100; }));
+          row.appendChild(slider(10, 90, Math.round(neb.y * 100), function (v) { neb.y = v / 100; }));
+          row.appendChild(slider(50, 190, Math.round((neb.scale || 1.2) * 100), function (v) { neb.scale = v / 100; }));
+          box.appendChild(row);
+        });
+      }
+
+      function syncStudioControls() {
+        document.getElementById('galaxyTypeSelect').value = galaxyConfig.type;
+        document.getElementById('galaxyThemeSelect').value = galaxyConfig.theme;
+        document.getElementById('galaxyStarCountRange').value = galaxyConfig.starCount;
+        document.getElementById('starCountValLabel').textContent = galaxyConfig.starCount;
+        document.getElementById('galaxyColorIntensityRange').value = galaxyConfig.colorIntensity;
+        document.getElementById('colorIntensityLabel').textContent = galaxyConfig.colorIntensity + '%';
+        document.getElementById('galaxySizeRange').value = galaxyConfig.galaxySize;
+        document.getElementById('galaxySizeLabel').textContent = galaxyConfig.galaxySize + '%';
+        document.getElementById('galaxyTiltRange').value = galaxyConfig.tiltDeg;
+        document.getElementById('galaxyTiltLabel').textContent = galaxyConfig.tiltDeg + '°';
+        document.getElementById('dustLaneRange').value = galaxyConfig.dustLanes;
+        document.getElementById('dustLaneLabel').textContent = galaxyConfig.dustLanes + '%';
+        document.getElementById('galaxySpeedRange').value = galaxyConfig.speed;
+        document.getElementById('galaxySpeedLabel').textContent = galaxyConfig.speed + '%';
+        document.getElementById('nebulaIntensityRange').value = galaxyConfig.nebulaIntensity;
+        document.getElementById('nebulaIntensityLabel').textContent = galaxyConfig.nebulaIntensity + '%';
+
+        document.getElementById('shipSpeedRange').value = studioPrefs.shipCruiseSpeed;
+        document.getElementById('shipSpeedLabel').textContent = studioPrefs.shipCruiseSpeed + ' px/s';
+        document.getElementById('trailLengthRange').value = studioPrefs.trailMaxLength;
+        document.getElementById('trailLengthLabel').textContent = studioPrefs.trailMaxLength + ' nodos';
+        document.getElementById('binaryProbRange').value = studioPrefs.binaryProbability;
+        document.getElementById('binaryProbLabel').textContent = studioPrefs.binaryProbability + '%';
+        document.getElementById('eccentricityMultRange').value = studioPrefs.eccentricityMult;
+        document.getElementById('eccentricityMultLabel').textContent = studioPrefs.eccentricityMult + '%';
+        document.getElementById('orbitSpeedMultRange').value = studioPrefs.orbitSpeedMult;
+        document.getElementById('orbitSpeedMultLabel').textContent = studioPrefs.orbitSpeedMult + '%';
+
+        document.getElementById('glassOpacityRange').value = studioPrefs.glassOpacity;
+        document.getElementById('glassOpacityValLabel').textContent = studioPrefs.glassOpacity + '%';
+        document.getElementById('glassBlurRange').value = studioPrefs.glassBlur;
+        document.getElementById('glassBlurValLabel').textContent = studioPrefs.glassBlur + 'px';
+        document.getElementById('btnRadiusRange').value = studioPrefs.btnRadius;
+        document.getElementById('btnRadiusValLabel').textContent = studioPrefs.btnRadius + 'px';
+
+        renderNebulaListUi();
+      }
+
+      document.getElementById('btnPersonalizeStudio').addEventListener('click', function () {
+        syncStudioControls();
+        openModalAnimated(studioModal);
+      });
+      document.getElementById('btnCloseStudioModal').addEventListener('click', function () { closeModalAnimated(studioModal); });
+      document.getElementById('btnCloseStudioDone').addEventListener('click', function () { closeModalAnimated(studioModal); });
+      studioModal.addEventListener('click', function (e) { if (e.target === studioModal) closeModalAnimated(studioModal); });
+
+      document.getElementById('galaxyTypeSelect').addEventListener('change', function (e) {
+        galaxyConfig.type = e.target.value;
+        saveGalaxyConfig();
+        rebuildAllSpaceLayers();
+      });
+      document.getElementById('galaxyThemeSelect').addEventListener('change', function (e) {
+        galaxyConfig.theme = e.target.value;
+        saveGalaxyConfig();
+        rebuildAllSpaceLayers();
+      });
+      document.getElementById('galaxyStarCountRange').addEventListener('input', function (e) {
+        galaxyConfig.starCount = Number(e.target.value);
+        document.getElementById('starCountValLabel').textContent = galaxyConfig.starCount;
+        saveGalaxyConfig();
+        rebuildStarfieldCache();
+      });
+      document.getElementById('galaxyColorIntensityRange').addEventListener('input', function (e) {
+        galaxyConfig.colorIntensity = Number(e.target.value);
+        document.getElementById('colorIntensityLabel').textContent = galaxyConfig.colorIntensity + '%';
+        saveGalaxyConfig();
+        rebuildAllSpaceLayers();
+      });
+      document.getElementById('galaxySizeRange').addEventListener('input', function (e) {
+        galaxyConfig.galaxySize = Number(e.target.value);
+        document.getElementById('galaxySizeLabel').textContent = galaxyConfig.galaxySize + '%';
+        saveGalaxyConfig();
+      });
+      document.getElementById('galaxyTiltRange').addEventListener('input', function (e) {
+        galaxyConfig.tiltDeg = Number(e.target.value);
+        document.getElementById('galaxyTiltLabel').textContent = galaxyConfig.tiltDeg + '°';
+        saveGalaxyConfig();
+      });
+      document.getElementById('dustLaneRange').addEventListener('input', function (e) {
+        galaxyConfig.dustLanes = Number(e.target.value);
+        document.getElementById('dustLaneLabel').textContent = galaxyConfig.dustLanes + '%';
+        saveGalaxyConfig();
+        rebuildGalaxyOffscreen();
+      });
+      document.getElementById('galaxySpeedRange').addEventListener('input', function (e) {
+        galaxyConfig.speed = Number(e.target.value);
+        document.getElementById('galaxySpeedLabel').textContent = galaxyConfig.speed + '%';
+        saveGalaxyConfig();
+      });
+      document.getElementById('nebulaIntensityRange').addEventListener('input', function (e) {
+        galaxyConfig.nebulaIntensity = Number(e.target.value);
+        document.getElementById('nebulaIntensityLabel').textContent = galaxyConfig.nebulaIntensity + '%';
+        saveGalaxyConfig();
+      });
+
+      document.querySelectorAll('.galaxy-preset-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.preset;
+          if (p === 'milkyway') {
+            galaxyConfig.type = 'milkyway';
+            galaxyConfig.theme = 'photo';
+            galaxyConfig.colorIntensity = 105;
+            galaxyConfig.tiltDeg = -32;
+          } else if (p === 'andromeda') {
+            galaxyConfig.type = 'andromeda';
+            galaxyConfig.theme = 'photo';
+            galaxyConfig.colorIntensity = 90;
+            galaxyConfig.tiltDeg = -28;
+          } else if (p === 'mono') {
+            galaxyConfig.type = 'andromeda';
+            galaxyConfig.theme = 'mono';
+            galaxyConfig.colorIntensity = 0;
+          }
+          saveGalaxyConfig();
+          rebuildAllSpaceLayers();
+          syncStudioControls();
+          showToast('PRESET APLICADO');
+        });
+      });
+
+      document.getElementById('btnAddNebula').addEventListener('click', function () {
+        if (galaxyConfig.nebulas.length >= 5) return;
+        const tints = ['dust', 'slate', 'hii'];
+        galaxyConfig.nebulas.push({
+          id: uid('neb'),
+          x: 0.25 + Math.random() * 0.5,
+          y: 0.25 + Math.random() * 0.5,
+          scale: 1.15,
+          opacity: 0.34,
+          tint: tints[galaxyConfig.nebulas.length % tints.length]
+        });
+        saveGalaxyConfig();
+        renderNebulaListUi();
+      });
+
+      document.getElementById('btnRemoveNebula').addEventListener('click', function () {
+        if (galaxyConfig.nebulas.length === 0) return;
+        galaxyConfig.nebulas.pop();
+        saveGalaxyConfig();
+        renderNebulaListUi();
+      });
+
+      document.getElementById('shipSpeedRange').addEventListener('input', function (e) {
+        studioPrefs.shipCruiseSpeed = Number(e.target.value);
+        document.getElementById('shipSpeedLabel').textContent = studioPrefs.shipCruiseSpeed + ' px/s';
+        applyStudioPrefs();
+      });
+      document.getElementById('trailLengthRange').addEventListener('input', function (e) {
+        studioPrefs.trailMaxLength = Number(e.target.value);
+        document.getElementById('trailLengthLabel').textContent = studioPrefs.trailMaxLength + ' nodos';
+        applyStudioPrefs();
+      });
+      document.getElementById('binaryProbRange').addEventListener('input', function (e) {
+        studioPrefs.binaryProbability = Number(e.target.value);
+        document.getElementById('binaryProbLabel').textContent = studioPrefs.binaryProbability + '%';
+        applyStudioPrefs();
+      });
+      document.getElementById('eccentricityMultRange').addEventListener('input', function (e) {
+        studioPrefs.eccentricityMult = Number(e.target.value);
+        document.getElementById('eccentricityMultLabel').textContent = studioPrefs.eccentricityMult + '%';
+        applyStudioPrefs();
+        if (viewMode === 'solar') renderEllipticalOrbitsSvg();
+      });
+      document.getElementById('orbitSpeedMultRange').addEventListener('input', function (e) {
+        studioPrefs.orbitSpeedMult = Number(e.target.value);
+        document.getElementById('orbitSpeedMultLabel').textContent = studioPrefs.orbitSpeedMult + '%';
+        applyStudioPrefs();
+      });
+
+      document.getElementById('glassOpacityRange').addEventListener('input', function (e) {
+        studioPrefs.glassOpacity = Number(e.target.value);
+        document.getElementById('glassOpacityValLabel').textContent = studioPrefs.glassOpacity + '%';
+        applyStudioPrefs();
+      });
+      document.getElementById('glassBlurRange').addEventListener('input', function (e) {
+        studioPrefs.glassBlur = Number(e.target.value);
+        document.getElementById('glassBlurValLabel').textContent = studioPrefs.glassBlur + 'px';
+        applyStudioPrefs();
+      });
+      document.getElementById('btnRadiusRange').addEventListener('input', function (e) {
+        studioPrefs.btnRadius = Number(e.target.value);
+        document.getElementById('btnRadiusValLabel').textContent = studioPrefs.btnRadius + 'px';
+        applyStudioPrefs();
+      });
+      document.querySelectorAll('.accent-preset-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          studioPrefs.accentPreset = btn.dataset.accent;
+          applyStudioPrefs();
+          showToast('ACENTO ACTUALIZADO');
+        });
+      });
+
+      document.getElementById('btnResetAllCustomization').addEventListener('click', function () {
+        galaxyConfig = defaultGalaxyConfig();
+        studioPrefs = defaultStudioPrefs();
+        saveGalaxyConfig();
+        applyStudioPrefs();
+        rebuildAllSpaceLayers();
+        syncStudioControls();
+        showToast('VALORES RESTAURADOS');
+      });
+
+      /* Planetas, Estrella Central y Modales Secundarios */
+      document.getElementById('btnToggleOrbits').addEventListener('click', function () {
+        orbitsPaused = !orbitsPaused;
+        document.getElementById('btnToggleOrbits').textContent = orbitsPaused ? '▶ ÓRBITAS' : '⏸ ÓRBITAS';
+      });
+
+      document.getElementById('btnAddPlanet').addEventListener('click', function () {
+        const star = getCurrentSolarStar();
+        if (!star) return;
+        pushUndo();
+        const nextOrbit = (star.planets.length % 3) + 1;
+        const np = {
+          id: uid('pl'),
+          name: 'Órbita ' + (star.planets.length + 1),
+          orbit: nextOrbit,
+          archetype: 'telluric',
+          angle: Math.random() * Math.PI * 2,
+          speed: nextOrbit === 1 ? 0.24 : (nextOrbit === 2 ? 0.17 : 0.12),
+          widgets: [createWidget('nota_md')]
+        };
+        star.planets.push(np);
+        saveState();
+        renderSolarSystem(star);
+        openPlanetModal(np.id);
+      });
+
+      document.getElementById('planetTitleInput').addEventListener('input', function (e) {
+        const pl = getActivePlanet();
+        if (pl) { pl.name = e.target.value || 'Planeta'; saveState(); }
+      });
+      document.getElementById('planetArchetypeSelect').addEventListener('change', function (e) {
+        const pl = getActivePlanet();
+        if (pl) { pl.archetype = e.target.value; saveState(); }
+      });
+      document.getElementById('planetOrbitSelect').addEventListener('change', function (e) {
+        const pl = getActivePlanet();
+        if (pl) { pl.orbit = Number(e.target.value || 1); saveState(); }
+      });
+
+      document.querySelectorAll('#widgetPaletteBar .widget-chip-add').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          const pl = getActivePlanet();
+          if (!pl) return;
+          pushUndo();
+          pl.widgets.push(createWidget(chip.dataset.wtype));
+          saveState();
+          renderPlanetWidgets();
+        });
+      });
+
+      document.getElementById('btnDeletePlanet').addEventListener('click', function () {
+        const star = getCurrentSolarStar();
+        if (!star || !activePlanetId) return;
+        createAutoSnapshot('Antes de eliminar planeta');
+        pushUndo();
+        star.planets = star.planets.filter(function (p) { return p.id !== activePlanetId; });
+        saveState();
+        closePlanetModal();
+        showToast('PLANETA ELIMINADO');
+      });
+
+      document.getElementById('btnDonePlanet').addEventListener('click', closePlanetModal);
+      document.getElementById('btnClosePlanetModal').addEventListener('click', closePlanetModal);
+      planetModal.addEventListener('click', function (e) { if (e.target === planetModal) closePlanetModal(); });
+
+      const starModal = document.getElementById('starModal');
+      function openStarEditor() {
+        const st = getCurrentSolarStar();
+        if (!st) return;
+        document.getElementById('starTitleInput').value = st.title;
+        document.getElementById('starStatusSelect').value = st.status;
+        document.getElementById('starProgressInput').value = computeStarProgress(st);
+        document.getElementById('starDeadlineInput').value = st.deadline || '';
+        document.getElementById('starTagsInput').value = Array.isArray(st.tags) ? st.tags.join(', ') : '';
+        openModalAnimated(starModal);
+      }
+      solarCentralStarBtn.addEventListener('click', openStarEditor);
+      solarCompanionStarBtn.addEventListener('click', openStarEditor);
+
+      document.getElementById('btnSaveStarModal').addEventListener('click', function () {
+        const st = getCurrentSolarStar();
+        if (!st) return;
+        pushUndo();
+        st.title = document.getElementById('starTitleInput').value.trim() || st.title;
+        st.status = document.getElementById('starStatusSelect').value;
+        st.progress = Math.min(100, Math.max(0, Number(document.getElementById('starProgressInput').value || 0)));
+        st.deadline = document.getElementById('starDeadlineInput').value || '';
+        st.tags = document.getElementById('starTagsInput').value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+        saveState();
+        closeModalAnimated(starModal);
+        renderSolarSystem(st);
+        showToast('ESTRELLA ACTUALIZADA');
+      });
+
+      document.getElementById('btnStarBranchFromModal').addEventListener('click', function () {
+        closeModalAnimated(starModal);
+        closeSolarSystem();
+        addParallelBranchStar();
+      });
+
+      document.getElementById('btnDeleteStar').addEventListener('click', function () {
+        const c = getActiveConstellation();
+        if (c.stars.length <= 1) { showToast('MÍNIMO 1 ESTRELLA'); return; }
+        createAutoSnapshot('Antes de eliminar estrella');
+        pushUndo();
+        const delId = solarStarId;
+        c.stars = c.stars.filter(function (s) { return s.id !== delId; });
+        c.connections = c.connections.filter(function (p) { return p[0] !== delId && p[1] !== delId; });
+        c.currentStarId = c.stars[0].id;
+        saveState();
+        closeModalAnimated(starModal);
+        closeSolarSystem();
+        showToast('ESTRELLA ELIMINADA');
+      });
+
+      document.getElementById('btnCloseStarModal').addEventListener('click', function () { closeModalAnimated(starModal); });
+      starModal.addEventListener('click', function (e) { if (e.target === starModal) closeModalAnimated(starModal); });
+
+      /* Pomodoro */
+      const timerModal = document.getElementById('timerModal');
+      let timerMins = 25, timerSecLeft = 1500, timerRun = false;
+
+      function updateTimerUi() {
+        const m = String(Math.floor(timerSecLeft / 60)).padStart(2, '0');
+        const s = String(timerSecLeft % 60).padStart(2, '0');
+        document.getElementById('timerDisplayLarge').textContent = m + ':' + s;
+        document.getElementById('btnFocusTimer').textContent = (timerRun ? '● ' : '⏱ ') + m + ':' + s;
+        document.getElementById('btnTimerStartPause').textContent = timerRun ? 'PAUSAR' : 'INICIAR';
+      }
+
+      setInterval(function () {
+        if (!timerRun) return;
+        if (timerSecLeft > 0) timerSecLeft--;
+        else { timerRun = false; showToast('SESIÓN COMPLETADA'); }
+        updateTimerUi();
+      }, 1000);
+
+      document.getElementById('btnFocusTimer').addEventListener('click', function () {
+        const c = getActiveConstellation();
+        const st = c.stars.find(function (s) { return s.id === (solarStarId || c.currentStarId); });
+        document.getElementById('timerTargetStarName').textContent = st ? st.title.toUpperCase() : 'OBJETIVO';
+        updateTimerUi();
+        openModalAnimated(timerModal);
+      });
+      document.querySelectorAll('.timer-preset-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          timerRun = false;
+          timerMins = Number(b.dataset.mins || 25);
+          timerSecLeft = timerMins * 60;
+          updateTimerUi();
+        });
+      });
+      document.getElementById('btnTimerStartPause').addEventListener('click', function () { timerRun = !timerRun; updateTimerUi(); });
+      document.getElementById('btnTimerReset').addEventListener('click', function () { timerRun = false; timerSecLeft = timerMins * 60; updateTimerUi(); });
+      document.getElementById('btnCloseTimerModal').addEventListener('click', function () { closeModalAnimated(timerModal); });
+      timerModal.addEventListener('click', function (e) { if (e.target === timerModal) closeModalAnimated(timerModal); });
+
+      /* Paleta de Comandos Ctrl+K */
+      const cmdModal = document.getElementById('cmdModal');
+      const cmdSearchInput = document.getElementById('cmdSearchInput');
+      const cmdResultsList = document.getElementById('cmdResultsList');
+
+      function renderCmdResults(q) {
+        const norm = q.trim().toLowerCase();
+        const c = getActiveConstellation();
+        cmdResultsList.innerHTML = '';
+
+        [
+          { label: '📁 SINCRONIZAR CARPETA LOCAL (OBSIDIAN / YAML)', fn: function () { closeModalAnimated(cmdModal); openSettingsVaultModal(); } },
+          { label: '✦ ABRIR ESTUDIO DE PERSONALIZACIÓN', fn: function () { closeModalAnimated(cmdModal); syncStudioControls(); openModalAnimated(studioModal); } },
+          { label: '⑂ CREAR RAMIFICACIÓN EN PARALELO', fn: function () { closeModalAnimated(cmdModal); if (viewMode === 'solar') closeSolarSystem(); addParallelBranchStar(); } },
+          { label: '+ AÑADIR ESTRELLA SECUENCIAL', fn: function () { closeModalAnimated(cmdModal); if (viewMode === 'solar') closeSolarSystem(); addSequentialStar(); } }
+        ].forEach(function (act) {
+          if (norm && act.label.toLowerCase().indexOf(norm) === -1) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'brutal-btn';
+          b.style.textAlign = 'left';
+          b.textContent = act.label;
+          b.addEventListener('click', act.fn);
+          cmdResultsList.appendChild(b);
+        });
+
+        c.stars.forEach(function (st) {
+          if (norm && st.title.toLowerCase().indexOf(norm) === -1) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'brutal-btn';
+          b.style.textAlign = 'left';
+          b.textContent = '★ ESTRELLA: ' + st.title;
+          b.addEventListener('click', function () { closeModalAnimated(cmdModal); enterSolarSystem(st.id); });
+          cmdResultsList.appendChild(b);
+        });
+      }
+
+      document.getElementById('btnCmdPalette').addEventListener('click', function () {
+        cmdSearchInput.value = '';
+        renderCmdResults('');
+        openModalAnimated(cmdModal);
+        setTimeout(function () { cmdSearchInput.focus(); }, 50);
+      });
+      cmdSearchInput.addEventListener('input', function () { renderCmdResults(cmdSearchInput.value); });
+      document.getElementById('btnCloseCmdModal').addEventListener('click', function () { closeModalAnimated(cmdModal); });
+      cmdModal.addEventListener('click', function (e) { if (e.target === cmdModal) closeModalAnimated(cmdModal); });
+
+      /* Datos, Carpeta Real Local-First, Snapshots y Ayuda */
+      const settingsModal = document.getElementById('settingsModal');
+      const helpModal = document.getElementById('helpModal');
+
+      function openSettingsVaultModal() {
+        updateVaultHudStatus();
+        renderSnapshotsUi();
+        openModalAnimated(settingsModal);
+      }
+
+      function downloadBlob(name, text, mime) {
+        const url = URL.createObjectURL(new Blob([text], { type: mime }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('btnLocalVaultHud').addEventListener('click', openSettingsVaultModal);
+      document.getElementById('btnSettings').addEventListener('click', openSettingsVaultModal);
+      document.getElementById('btnCloseSettingsModal').addEventListener('click', function () { closeModalAnimated(settingsModal); });
+      document.getElementById('btnCloseSettingsDone').addEventListener('click', function () { closeModalAnimated(settingsModal); });
+      settingsModal.addEventListener('click', function (e) { if (e.target === settingsModal) closeModalAnimated(settingsModal); });
+
+      document.getElementById('btnLinkLocalFolder').addEventListener('click', linkLocalFolder);
+      document.getElementById('btnSyncNowFolder').addEventListener('click', function () { syncToLocalFolder(false); });
+      document.getElementById('btnReadFromFolder').addEventListener('click', readFromLocalFolder);
+      document.getElementById('btnUnlinkLocalFolder').addEventListener('click', function () {
+        localVaultDirHandle = null;
+        updateVaultHudStatus();
+        showToast('CARPETA DESVINCULADA');
+      });
+
+      document.getElementById('inputFallbackFolder').addEventListener('change', function (e) {
+        const files = Array.from(e.target.files || []).filter(function (f) { return f.name.endsWith('.md'); });
+        if (files.length === 0) {
+          showToast('NO SE ENCONTRARON ARCHIVOS .MD');
+          return;
+        }
+        Promise.all(files.map(function (f) {
+          return f.text().then(function (txt) { return { name: f.name, text: txt }; });
+        })).then(function (arr) {
+          importMarkdownFilesArray(arr);
+        });
+      });
+
+      document.getElementById('btnCreateManualSnapshot').addEventListener('click', function () {
+        createAutoSnapshot('Instantánea manual del usuario');
+        showToast('INSTANTÁNEA GUARDADA');
+      });
+
+      document.getElementById('btnExportMd').addEventListener('click', function () {
+        const c = getActiveConstellation();
+        const chunks = [];
+        c.stars.forEach(function (st) {
+          chunks.push(serializeStarToMarkdown(c, st));
+          (st.planets || []).forEach(function (pl) {
+            chunks.push(serializePlanetToMarkdown(st, pl));
+          });
+        });
+        downloadBlob('constelacion_vault_yaml.md', chunks.join('\n\n---\n\n'), 'text/markdown');
+        showToast('MARKDOWN + YAML EXPORTADO');
+      });
+
+      document.getElementById('btnExportJson').addEventListener('click', function () {
+        downloadBlob('constelacion_backup.json', JSON.stringify(appState, null, 2), 'application/json');
+        showToast('RESPALDO JSON EXPORTADO');
+      });
+
+      document.getElementById('inputImportJson').addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const parsed = JSON.parse(String(ev.target.result || ''));
+            if (parsed && Array.isArray(parsed.constellations) && parsed.constellations.length > 0) {
+              createAutoSnapshot('Antes de importar respaldo .json');
+              pushUndo();
+              appState = parsed;
+              saveState();
+              updateConstellationSelector();
+              rebuildStarNodes();
+              centerCameraOnCurrent();
+              closeModalAnimated(settingsModal);
+              showToast('RESPALDO IMPORTADO');
+            }
+          } catch (err) { showToast('JSON INVÁLIDO'); }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('btnResetDemo').addEventListener('click', function () {
+        createAutoSnapshot('Antes de reiniciar mapa de ejemplo');
+        pushUndo();
+        appState = createDemoState();
+        saveState();
+        updateConstellationSelector();
+        rebuildStarNodes();
+        centerCameraOnCurrent();
+        closeModalAnimated(settingsModal);
+        showToast('MAPA DE EJEMPLO RESTAURADO');
+      });
+
+      document.getElementById('btnHelpShortcuts').addEventListener('click', function () { openModalAnimated(helpModal); });
+      document.getElementById('btnCloseHelpModal').addEventListener('click', function () { closeModalAnimated(helpModal); });
+      document.getElementById('btnCloseHelpDone').addEventListener('click', function () { closeModalAnimated(helpModal); });
+      helpModal.addEventListener('click', function (e) { if (e.target === helpModal) closeModalAnimated(helpModal); });
+
+      /* Atajos de Teclado */
+      window.addEventListener('keydown', function (e) {
+        const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          cmdSearchInput.value = '';
+          renderCmdResults('');
+          openModalAnimated(cmdModal);
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) {
+          e.preventDefault();
+          performUndo();
+          return;
+        }
+        if (e.key === 'Escape') {
+          if (linkModeActive) { setLinkMode(false); return; }
+          if (planetModal.classList.contains('is-open')) { closePlanetModal(); return; }
+          if (starModal.classList.contains('is-open')) { closeModalAnimated(starModal); return; }
+          if (studioModal.classList.contains('is-open')) { closeModalAnimated(studioModal); return; }
+          if (timerModal.classList.contains('is-open')) { closeModalAnimated(timerModal); return; }
+          if (cmdModal.classList.contains('is-open')) { closeModalAnimated(cmdModal); return; }
+          if (settingsModal.classList.contains('is-open')) { closeModalAnimated(settingsModal); return; }
+          if (helpModal.classList.contains('is-open')) { closeModalAnimated(helpModal); return; }
+          if (viewMode === 'solar') closeSolarSystem();
+          return;
+        }
+        if (typing || document.querySelector('.brutal-modal-backdrop.is-open')) return;
+
+        const k = e.key.toLowerCase();
+        const c = getActiveConstellation();
+        if (viewMode === 'constellation') {
+          if (e.key === 'Enter' && c.currentStarId) enterSolarSystem(c.currentStarId);
+          else if (k === 'b') addParallelBranchStar();
+          else if (k === 'l') setLinkMode(!linkModeActive);
+          else if (k === 'n') addSequentialStar();
+          else if (k === 'f') centerCameraOnCurrent();
+        }
+      });
+
+      /* =====================================================================
+         10. ARRANQUE INMEDIATO
+         ===================================================================== */
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      updateConstellationSelector();
+      updateVaultHudStatus();
+      rebuildStarNodes();
+      centerCameraOnCurrent();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
